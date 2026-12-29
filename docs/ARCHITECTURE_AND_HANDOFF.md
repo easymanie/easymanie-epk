@@ -56,10 +56,16 @@ When you choose `02 / my clips` on the opening wheel:
 
 ---
 
-## 4. Section 4 (`04 / my playlists`): Compliant Server-Side Spotify Web API Integration
+## 4. Section 4 (`04 / my playlists`): Live Spotify Library + Secondary 2-Deck Web Audio Club Mixer
 
-- Implemented in [`server.py`](../server.py) and [`src/services/spotify.js`](../src/services/spotify.js) following Spotify's official *Build with Agents (Personal Tier)* guidelines:
-  - Uses loopback Redirect URI **`http://127.0.0.1:5173/callback`**.
-  - Keeps `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` strictly server-side in `.env` (git-ignored).
-  - Exposes `/api/spotify/login`, `/callback`, and `/api/spotify/overview` (fetching `/v1/me/playlists`, `/v1/me/player/currently-playing`, and `/v1/me/player/recently-played` with 60s token expiry margin, 60s caching, and `429` / `403` diagnostics).
-  - Never feeds Spotify Web API responses into any AI or LLM model.
+- **Primary Tab (`01 // spotify library & selector` — default on open)**:
+  - Implemented in [`server.py`](../server.py) and [`src/services/spotify.js`](../src/services/spotify.js) following Spotify's official *Build with Agents (Personal Tier)* guidelines:
+    - Uses loopback Redirect URI **`http://127.0.0.1:5173/callback`**.
+    - Keeps `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` strictly server-side in `.env` (git-ignored).
+    - Exposes `/api/spotify/login`, `/callback`, and `/api/spotify/overview` (fetching `/v1/me/playlists`, `/v1/me/player/currently-playing`, and `/v1/me/player/recently-played` with 60s token expiry margin, 60s caching, and `429` / `403` diagnostics).
+    - Never feeds Spotify Web API responses into any AI or LLM model.
+- **Secondary Tab (`02 // club mixer console (mix my playlists)`)**:
+  - Implemented in [`src/components/PlaylistClubMixer.js`](../src/components/PlaylistClubMixer.js) + `server.py` endpoints `/api/spotify/playlist-tracks` and `/api/mixer/stream`.
+  - Lets visitors browse tracks inside any of your live Spotify playlists and load them into **Deck A** and **Deck B**.
+  - Full Web Audio API DSP graph per deck: `MediaElementAudioSourceNode` → 3-Band Isolator EQ (`LOW` 250Hz, `MID` 1kHz, `HI` 3.2kHz with instant `KILL` switches) → Sweep Filter (`LPF ↔ HPF`) → Channel Volume Fader → Equal-Power Crossfader (`◄ CUT A | A + B MIX | CUT B ►`) → `AnalyserNode` (live monochrome waveforms & 8-segment peak VU meters).
+  - Includes spinning monochrome mini jog platters (drag to scratch/nudge), `PLAY`, `CUE`, `LOOP 4B`, `SYNC`, and `±16%` pitch/tempo sliders.
