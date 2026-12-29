@@ -1,13 +1,13 @@
 /**
- * easymanie — Big Clockwise-Numbered iPod Wheel & Smooth Phase Choreography (Chicago Font)
+ * easymanie — Slow 3-Beat Morphing Click-Wheel ↔ 12" Vinyl Turntable & Up-to-Down Vinyl Crate
  *
- * 1. Opening Screen:
- *    - Big clockwise-numbered wheel (01 at 12h, 02 at 3h, 03 at 6h, 04 at 9h).
- *    - Only switches from 01 -> 02 once rotated past halfway (> 45°).
- *    - Middle circle reflects "about me", "my clips", "my sets", "my playlists".
- * 2. Smooth Phase Choreography:
- *    - Choosing any option smoothly phases out the big wheel and phases in the chosen section.
- *    - Clicking "‹ wheel" (or pressing Escape) smoothly phases out the section and brings the wheel back.
+ * In Section 02 (`my clips`):
+ *   - Left: The Click-Wheel morphs in 3 slow beats into the 12" Vinyl Turntable Player.
+ *   - Right Top: A real-life Up-to-Down (Back-to-Front) 3D Vinyl Crate where all 21 clips
+ *     are actual round 12" Grooved Vinyl Discs. Scrolling or dragging up/down flips the
+ *     front vinyl forward and down (`rotateX(-68deg)`) at 60fps via in-place DOM updates!
+ *   - Right Bottom (Below the Crate): Clean editorial block with filler text explaining what
+ *     that clip means to easymanie.
  */
 import {
   ARTIST_PROFILE,
@@ -30,9 +30,14 @@ const ROOT_MENU_ITEMS = [
 
 const state = {
   viewMode: 'wheel', // 'wheel' | 'all'
-  activeSection: null, // null (Opening Big Wheel) | 'about' | 'clips' | 'sets' | 'playlists'
+  activeSection: null, // null (Opening Wheel) | 'about' | 'clips' | 'sets' | 'playlists'
   rootMenuIndex: 0,
   isTransitioning: false,
+  hasPlayedOpeningReveal: false,
+
+  // Opening Theme Song: "Welcome to Leonida" by Overmono
+  themePlaying: false,
+  themeUserPaused: false,
 
   manifest: null,
   vinyls: [],
@@ -41,27 +46,243 @@ const state = {
   // 01: about me photo index
   photoIndex: 0,
 
-  // 02: my clips (Single-Vinyl Video Player)
+  // 02: my clips (Morphing Turntable + Up-to-Down 21-Vinyl Disc Crate)
   clipIndex: 0,
   isVinylLoaded: false,
   isPlaying: false,
   isMuted: false,
-  inlineVinylAngle: 0,
 
-  // 03: my sets (Best Gigs + Story + Side Tracklist)
+  // 03: my sets
   sets: [],
   setIndex: 0,
 
-  // 04: my playlists (Spotify + Genre Recommender)
+  // 04: my playlists
   spotifyData: null,
-  activeSpotifyTrack: SELECTOR_CRATE[0],
+  spotifyEmbedType: 'playlist', // 'playlist' | 'track'
+  activeSpotifyPlaylistId: null,
+  activeSpotifyTrack: null,
   selectedGenreId: 'all',
   promptQuery: '',
   recommendation: null
 };
 
 let wheelInstance = null;
-let inlineVinylRaf = null;
+let themeAudio = null;
+let ytThemePlayer = null;
+let ytThemeReady = false;
+let themeFadeInterval = null;
+
+// Official YouTube / YouTube Music Track ID for "Overmono - Welcome to Leonida" (Atlantic Records, starts at 0:00)
+const YT_LEONIDA_VIDEO_ID = 'DYLKqWacTy0';
+
+function setupYouTubeThemePlayer() {
+  const createPlayer = () => {
+    if (ytThemePlayer || !window.YT || !window.YT.Player) return;
+    ytThemePlayer = new window.YT.Player('yt-theme-mount', {
+      width: '1',
+      height: '1',
+      videoId: YT_LEONIDA_VIDEO_ID,
+      playerVars: {
+        autoplay: 1,
+        start: 0,
+        loop: 1,
+        playlist: YT_LEONIDA_VIDEO_ID,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+        playsinline: 1
+      },
+      events: {
+        onReady: (e) => {
+          ytThemeReady = true;
+          e.target.seekTo(0, true);
+          e.target.setVolume(75);
+          if (!state.themeUserPaused && !state.isVinylLoaded && (!themeAudio || themeAudio.paused)) {
+            e.target.playVideo();
+            state.themePlaying = true;
+            updateThemeButtonText();
+          }
+        }
+      }
+    });
+  };
+
+  if (window.YT && window.YT.Player) {
+    createPlayer();
+  } else {
+    window.onYouTubeIframeAPIReady = () => createPlayer();
+  }
+}
+
+function initOpeningThemeAudio() {
+  setupYouTubeThemePlayer();
+
+  if (!themeAudio) {
+    themeAudio = document.getElementById('theme-audio') || new Audio('./public/media/welcome-to-leonida.m4a?v=8');
+    themeAudio.loop = true;
+    themeAudio.currentTime = 0;
+    themeAudio.volume = 0.04;
+  }
+
+  let hasStartedUnmuted = false;
+
+  const onPlaySuccess = (resetToZero = false) => {
+    if (resetToZero || !hasStartedUnmuted) {
+      try {
+        themeAudio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      hasStartedUnmuted = true;
+    }
+    themeAudio.muted = false;
+    state.themePlaying = true;
+    // Pause YT duplicate if native 0:00 stream is already playing cleanly
+    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
+      try {
+        ytThemePlayer.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+    updateThemeButtonText();
+    fadeThemeVolumeTo(0.75, 2200);
+  };
+
+  const attachGestureUnlock = () => {
+    const events = ['pointermove', 'mousemove', 'pointerdown', 'wheel', 'keydown', 'touchstart'];
+    const unlock = () => {
+      if (state.themeUserPaused || state.isVinylLoaded) {
+        events.forEach((ev) => window.removeEventListener(ev, unlock));
+        return;
+      }
+      themeAudio.muted = false;
+      themeAudio.currentTime = 0;
+      themeAudio
+        .play()
+        .then(() => {
+          events.forEach((ev) => window.removeEventListener(ev, unlock));
+          onPlaySuccess(true);
+        })
+        .catch(() => {
+          if (ytThemeReady && ytThemePlayer?.playVideo) {
+            ytThemePlayer.seekTo(0, true);
+            ytThemePlayer.unMute();
+            ytThemePlayer.playVideo();
+            events.forEach((ev) => window.removeEventListener(ev, unlock));
+            state.themePlaying = true;
+            updateThemeButtonText();
+          }
+        });
+    };
+    events.forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
+  };
+
+  if (!themeAudio.paused && !themeAudio.muted) {
+    onPlaySuccess(true);
+    return;
+  }
+
+  themeAudio.currentTime = 0;
+  themeAudio
+    .play()
+    .then(() => onPlaySuccess(true))
+    .catch(() => {
+      attachGestureUnlock();
+    });
+}
+
+function fadeThemeVolumeTo(targetVol, durationMs = 800) {
+  if (!themeAudio) return;
+  if (themeFadeInterval) clearInterval(themeFadeInterval);
+  const steps = 24;
+  const stepMs = durationMs / steps;
+  const startVol = themeAudio.volume;
+  const delta = (targetVol - startVol) / steps;
+  let currentStep = 0;
+
+  themeFadeInterval = setInterval(() => {
+    currentStep++;
+    const next = Math.max(0, Math.min(1, startVol + delta * currentStep));
+    themeAudio.volume = next;
+    if (currentStep >= steps) {
+      clearInterval(themeFadeInterval);
+      themeFadeInterval = null;
+      if (targetVol === 0 && !themeAudio.paused) {
+        themeAudio.pause();
+        state.themePlaying = false;
+        updateThemeButtonText();
+      }
+    }
+  }, stepMs);
+}
+
+function duckThemeForClipVideo(shouldDuck) {
+  if (shouldDuck) {
+    fadeThemeVolumeTo(0, 400);
+    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
+      try {
+        ytThemePlayer.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+  } else if (!state.themeUserPaused && themeAudio) {
+    themeAudio
+      .play()
+      .then(() => {
+        state.themePlaying = true;
+        updateThemeButtonText();
+        fadeThemeVolumeTo(0.72, 900);
+      })
+      .catch(() => {});
+  }
+}
+
+function toggleThemeAudio() {
+  if (!themeAudio) initOpeningThemeAudio();
+  if (state.themePlaying && (!themeAudio.paused || (ytThemeReady && ytThemePlayer?.getPlayerState?.() === 1))) {
+    state.themeUserPaused = true;
+    fadeThemeVolumeTo(0, 350);
+    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
+      try {
+        ytThemePlayer.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+  } else {
+    state.themeUserPaused = false;
+    themeAudio
+      .play()
+      .then(() => {
+        state.themePlaying = true;
+        updateThemeButtonText();
+        fadeThemeVolumeTo(0.75, 600);
+      })
+      .catch(() => {
+        if (ytThemeReady && ytThemePlayer?.playVideo) {
+          ytThemePlayer.playVideo();
+          state.themePlaying = true;
+          updateThemeButtonText();
+        }
+      });
+  }
+  updateThemeButtonText();
+}
+
+function updateThemeButtonText() {
+  const btn = document.getElementById('btn-theme-audio');
+  if (!btn) return;
+  const isPlaying = state.themePlaying && !state.themeUserPaused;
+  btn.textContent = `♪ overmono — welcome to leonida: ${isPlaying ? 'playing' : 'paused'}`;
+  btn.classList.toggle('active', isPlaying);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function buildSetsFromVinyls(vinyls) {
   const groups = Object.entries(GIG_GROUP_DEFAULTS);
@@ -104,13 +325,18 @@ function formatTime(sec) {
 
 function renderApp() {
   const app = document.getElementById('app');
+  const isInitialOpening = !state.hasPlayedOpeningReveal && state.viewMode === 'wheel' && state.activeSection === null;
+
   app.innerHTML = `
-    <div class="mono-shell">
+    <div class="mono-shell ${isInitialOpening ? 'is-initial-opening' : ''}" id="mono-shell">
       <header class="quiet-topbar">
         <div class="brand-wordmark" id="brand-home-trigger">
           easymanie <span>BLR</span>
         </div>
         <div class="topbar-actions">
+          <button class="text-link-btn ${state.themePlaying && !state.themeUserPaused ? 'active' : ''}" id="btn-theme-audio" type="button" title="Toggle Overmono — Welcome to Leonida">
+            ♪ overmono — welcome to leonida: ${state.themePlaying && !state.themeUserPaused ? 'playing' : 'play'}
+          </button>
           <button class="text-link-btn ${state.viewMode === 'wheel' ? 'active' : ''}" id="btn-mode-wheel" type="button">
             wheel view
           </button>
@@ -126,6 +352,17 @@ function renderApp() {
       <div id="stage-mount" class="wheel-stage"></div>
     </div>
   `;
+
+  if (isInitialOpening) {
+    setTimeout(() => {
+      state.hasPlayedOpeningReveal = true;
+      document.getElementById('mono-shell')?.classList.remove('is-initial-opening');
+    }, 2600);
+  }
+
+  document.getElementById('btn-theme-audio')?.addEventListener('click', () => {
+    toggleThemeAudio();
+  });
 
   document.getElementById('brand-home-trigger').addEventListener('click', () => {
     if (state.viewMode === 'wheel' && state.activeSection !== null) {
@@ -158,32 +395,28 @@ function renderApp() {
     renderFullOrderedView(stageMount);
   } else {
     stageMount.className = 'wheel-stage';
-    if (state.activeSection === null) {
-      mountHomeWheel(stageMount, false);
-    } else {
-      mountSectionStage(stageMount, state.activeSection, false);
-    }
+    setupPersistentWorkspace(stageMount);
   }
 }
 
 /* ==========================================================================
-   SMOOTH PHASE-OUT / PHASE-IN CHOREOGRAPHY
+   PERSISTENT WORKSPACE & 3-BEAT SLOW MORPH CHOREOGRAPHY
    ========================================================================== */
-function mountHomeWheel(stageMount, animateIn = false) {
+function setupPersistentWorkspace(stageMount) {
   if (wheelInstance) {
     wheelInstance.destroy();
     wheelInstance = null;
   }
 
   stageMount.innerHTML = `
-    <div class="phase-layer ${animateIn ? 'phase-in-start' : ''}" id="active-phase-layer">
-      <div id="ipod-wheel-mount"></div>
+    <div class="master-workspace" id="master-workspace">
+      <div class="persistent-wheel-holder" id="persistent-wheel-holder"></div>
+      <div class="dynamic-section-holder" id="dynamic-section-holder"></div>
     </div>
   `;
 
-  const layer = document.getElementById('active-phase-layer');
   wheelInstance = new VinylTurntableDeck({
-    container: document.getElementById('ipod-wheel-mount'),
+    container: document.getElementById('persistent-wheel-holder'),
     items: ROOT_MENU_ITEMS,
     initialIndex: state.rootMenuIndex,
     onQuadrantChange: (idx) => {
@@ -193,129 +426,252 @@ function mountHomeWheel(stageMount, animateIn = false) {
       state.rootMenuIndex = idx;
     },
     onCenterPress: (idx) => {
-      state.rootMenuIndex = idx;
-      const chosen = ROOT_MENU_ITEMS[idx] || ROOT_MENU_ITEMS[0];
-      transitionToSection(chosen.id);
+      if (state.isTransitioning) return;
+      if (state.activeSection === null) {
+        state.rootMenuIndex = idx;
+        const chosen = ROOT_MENU_ITEMS[idx] || ROOT_MENU_ITEMS[0];
+        transitionToSection(chosen.id);
+      } else if (state.activeSection === 'clips') {
+        if (!state.isVinylLoaded) {
+          loadSelectedClipOntoTurntable();
+        } else {
+          handlePlayPause();
+        }
+      }
+    },
+    onCrateFlip: (dir) => {
+      if (state.activeSection === 'clips' && state.vinyls.length) {
+        stepCrateSelection(dir);
+      }
+    },
+    onVinylScratch: (secondsDelta) => {
+      scrubClipVideo(secondsDelta);
+    },
+    onVinylScratchEnd: () => {
+      syncTurntableMode();
     }
   });
-
-  if (animateIn && layer) {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        layer.classList.remove('phase-in-start');
-      });
-    });
-  }
 }
 
-function transitionToSection(sectionId) {
+function getActiveVideoEl() {
+  return document.getElementById('active-pulled-video');
+}
+
+function stepCrateSelection(dir) {
+  const total = state.vinyls.length;
+  if (!total) return;
+
+  const oldVideo = getActiveVideoEl();
+  if (oldVideo) oldVideo.pause();
+
+  state.clipIndex = (state.clipIndex + dir + total) % total;
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+
+  updateCrateInPlace();
+  syncTurntableMode();
+}
+
+function jumpToCrateIndex(idx) {
+  const total = state.vinyls.length;
+  if (!total) return;
+  const oldVideo = getActiveVideoEl();
+  if (oldVideo) oldVideo.pause();
+
+  state.clipIndex = ((idx % total) + total) % total;
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+
+  updateCrateInPlace();
+  syncTurntableMode();
+}
+
+function syncTurntableMode() {
+  if (!wheelInstance) return;
+  const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
+  wheelInstance.setMorphStage(3, {
+    activeVinyl: activeClip,
+    isVinylLoaded: state.isVinylLoaded,
+    isPlaying: state.isPlaying
+  });
+}
+
+async function transitionToSection(sectionId) {
   if (state.isTransitioning) return;
-  const stageMount = document.getElementById('stage-mount');
-  const currentLayer = document.getElementById('active-phase-layer');
-  if (!stageMount || !currentLayer) {
-    state.activeSection = sectionId;
-    mountSectionStage(stageMount, sectionId, false);
-    return;
-  }
-
-  state.isTransitioning = true;
-  currentLayer.classList.add('phase-out-wheel');
-
-  setTimeout(() => {
-    state.activeSection = sectionId;
-    state.isVinylLoaded = false;
-    state.isPlaying = false;
-    mountSectionStage(stageMount, sectionId, true);
-    state.isTransitioning = false;
-  }, 320);
-}
-
-function transitionToHomeWheel() {
-  if (state.isTransitioning) return;
-  const stageMount = document.getElementById('stage-mount');
-  const currentLayer = document.getElementById('active-phase-layer');
-  if (!stageMount || !currentLayer) {
-    state.activeSection = null;
-    mountHomeWheel(stageMount, false);
-    return;
-  }
-
-  state.isTransitioning = true;
-  currentLayer.classList.add('phase-out-section');
-
-  setTimeout(() => {
-    state.activeSection = null;
-    state.isVinylLoaded = false;
-    state.isPlaying = false;
-    mountHomeWheel(stageMount, true);
-    state.isTransitioning = false;
-  }, 300);
-}
-
-function mountSectionStage(stageMount, sectionId, animateIn = true) {
-  if (wheelInstance) {
-    wheelInstance.destroy();
-    wheelInstance = null;
-  }
+  const workspace = document.getElementById('master-workspace');
+  const wheelHolder = document.getElementById('persistent-wheel-holder');
+  const sectionHolder = document.getElementById('dynamic-section-holder');
+  if (!workspace || !wheelHolder || !sectionHolder) return;
 
   const foundIdx = ROOT_MENU_ITEMS.findIndex((i) => i.id === sectionId);
   if (foundIdx !== -1) state.rootMenuIndex = foundIdx;
-  const currentMeta = ROOT_MENU_ITEMS[state.rootMenuIndex];
+  state.activeSection = sectionId;
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+  state.isTransitioning = true;
 
-  stageMount.innerHTML = `
-    <div class="phase-layer ${animateIn ? 'phase-in-start' : ''}" id="active-phase-layer">
+  if (sectionId === 'clips') {
+    const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
+
+    renderSectionIntoHolder(sectionHolder, 'clips');
+
+    // BEAT 1 (0ms -> 950ms): Stay dead center at full 440px size; slowly morph click-wheel into vinyl disc
+    soundEngine.playVinylLoad(true);
+    wheelInstance.setMorphStage(1, { activeVinyl: activeClip });
+    await wait(950);
+
+    // BEAT 2 (950ms -> 1750ms): Still dead center at full 440px size; slowly introduce the cue / tonearm
+    soundEngine.playWheelTick(1.8);
+    wheelInstance.setMorphStage(2, { activeVinyl: activeClip });
+    await wait(800);
+
+    // BEAT 3 (1750ms -> 2800ms): Smoothly shrink & glide turntable to the left while expanding the Vinyl Crate on the right
+    wheelInstance.setMorphStage(3, {
+      activeVinyl: activeClip,
+      isVinylLoaded: false,
+      isPlaying: false
+    });
+    workspace.classList.add('clips-stage-3-docked');
+    await wait(1050);
+
+    state.isTransitioning = false;
+  } else {
+    wheelHolder.classList.add('phased-out');
+    await wait(340);
+
+    renderSectionIntoHolder(sectionHolder, sectionId);
+    workspace.classList.add('solo-section-open');
+    await wait(550);
+
+    state.isTransitioning = false;
+  }
+}
+
+async function transitionToHomeWheel() {
+  if (state.isTransitioning) return;
+  const workspace = document.getElementById('master-workspace');
+  const wheelHolder = document.getElementById('persistent-wheel-holder');
+  const sectionHolder = document.getElementById('dynamic-section-holder');
+  if (!workspace || !wheelHolder || !sectionHolder) return;
+
+  const wasClips = state.activeSection === 'clips';
+  state.isTransitioning = true;
+  const v = getActiveVideoEl();
+  if (v) v.pause();
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+
+  if (wasClips && wheelInstance) {
+    workspace.classList.remove('clips-stage-3-docked');
+    wheelInstance.setMorphStage(2);
+    await wait(950);
+
+    wheelInstance.setMorphStage(1);
+    await wait(600);
+
+    wheelInstance.setMorphStage(0);
+    sectionHolder.innerHTML = '';
+    state.activeSection = null;
+    await wait(700);
+
+    state.isTransitioning = false;
+  } else {
+    workspace.classList.remove('solo-section-open');
+    await wait(380);
+    sectionHolder.innerHTML = '';
+    state.activeSection = null;
+    wheelHolder.classList.remove('phased-out');
+    if (wheelInstance) wheelInstance.setMorphStage(0);
+    await wait(350);
+    state.isTransitioning = false;
+  }
+}
+
+function renderSectionIntoHolder(sectionHolder, sectionId) {
+  const currentMeta = ROOT_MENU_ITEMS.find((i) => i.id === sectionId) || ROOT_MENU_ITEMS[0];
+
+  if (sectionId === 'clips') {
+    sectionHolder.innerHTML = `
+      <div class="clips-crate-column">
+        <div class="crate-top-nav">
+          <span>02 / my clips — flip crate up & down (${state.vinyls.length} vinyls)</span>
+          <button class="screen-back-btn" id="screen-back-btn" type="button">‹ morph back to wheel</button>
+        </div>
+        <div id="clips-dynamic-mount">${buildClipsHtml()}</div>
+      </div>
+    `;
+    bindClipsEvents(sectionHolder.querySelector('#clips-dynamic-mount'));
+  } else {
+    sectionHolder.innerHTML = `
       <div class="ipod-screen-container">
-        <div class="ipod-screen" id="section-screen-box">
+        <div class="ipod-screen">
           <div class="screen-titlebar">
             <span>${currentMeta.index} / ${currentMeta.label}</span>
-            <div class="screen-nav-pills">
-              <button class="screen-back-btn" id="screen-back-btn" type="button">‹ wheel</button>
-            </div>
+            <button class="screen-back-btn" id="screen-back-btn" type="button">‹ wheel</button>
           </div>
           <div id="section-content-mount"></div>
         </div>
       </div>
-    </div>
-  `;
+    `;
+    const contentMount = sectionHolder.querySelector('#section-content-mount');
+    if (sectionId === 'about') {
+      contentMount.innerHTML = buildAboutHtml();
+      bindAboutEvents(contentMount);
+    } else if (sectionId === 'sets') {
+      contentMount.innerHTML = buildSetsHtml();
+      bindSetsEvents(contentMount);
+    } else if (sectionId === 'playlists') {
+      renderPlaylistsInner(contentMount);
+    }
+  }
 
-  const layer = document.getElementById('active-phase-layer');
-  const contentMount = document.getElementById('section-content-mount');
-
-  document.getElementById('screen-back-btn').addEventListener('click', () => {
+  sectionHolder.querySelector('#screen-back-btn')?.addEventListener('click', () => {
     soundEngine.playCuePadClick(780);
     transitionToHomeWheel();
   });
+}
 
-  if (sectionId === 'about') {
-    contentMount.innerHTML = buildAboutHtml();
-    bindAboutEvents(contentMount);
-  } else if (sectionId === 'clips') {
-    contentMount.innerHTML = buildClipsHtml();
-    bindClipsEvents(contentMount);
-  } else if (sectionId === 'sets') {
-    contentMount.innerHTML = buildSetsHtml();
-    bindSetsEvents(contentMount);
-  } else if (sectionId === 'playlists') {
-    renderPlaylistsInner(contentMount);
-  }
+function loadSelectedClipOntoTurntable() {
+  state.isVinylLoaded = true;
+  state.isPlaying = true;
+  duckThemeForClipVideo(true);
+  updateCrateInPlace();
+  syncTurntableMode();
 
-  if (animateIn && layer) {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        layer.classList.remove('phase-in-start');
-      });
+  const activeClip = state.vinyls[state.clipIndex];
+  const v = getActiveVideoEl();
+  if (v && activeClip) {
+    if (!v.src || !v.src.includes(activeClip.id)) {
+      v.src = activeClip.localUrl;
+    }
+    v.muted = state.isMuted;
+    v.currentTime = 0;
+    v.play().catch(() => {
+      v.muted = true;
+      state.isMuted = true;
+      v.play().catch(() => {});
     });
   }
 }
 
+function unloadClipFromTurntable() {
+  const v = getActiveVideoEl();
+  if (v) v.pause();
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+  duckThemeForClipVideo(false);
+  updateCrateInPlace();
+  syncTurntableMode();
+}
+
 function scrubClipVideo(secondsDelta) {
-  const v = document.getElementById('active-clip-video');
+  const v = getActiveVideoEl();
   if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
   v.currentTime = Math.max(0, Math.min(v.duration - 0.05, v.currentTime + secondsDelta));
 }
 
 function handlePlayPause() {
-  const v = document.getElementById('active-clip-video');
+  const v = getActiveVideoEl();
   if (!v) return;
   if (v.paused) {
     v.play().catch(() => {});
@@ -324,12 +680,396 @@ function handlePlayPause() {
     v.pause();
     state.isPlaying = false;
   }
-  const btn = document.getElementById('btn-clip-play');
-  if (btn) btn.textContent = state.isPlaying ? 'pause' : 'play';
+  updateCrateInPlace();
+  syncTurntableMode();
 }
 
 /* ==========================================================================
-   SECTION BUILDERS (USED IN BOTH WHEEL VIEW & FULL ORDERED VIEW)
+   SECTION 02: UP-TO-DOWN 3D CRATE OF ACTUAL ROUND 12" VINYL DISCS
+   ========================================================================== */
+function computeCrateOffset(idx, activeIdx, total) {
+  let diff = idx - activeIdx;
+  if (diff > total / 2) diff -= total;
+  if (diff < -total / 2) diff += total;
+  if (diff < -2 || diff > 5) return 'hidden';
+  return String(diff);
+}
+
+function getFillerMeaningText(clip) {
+  return (
+    clip.story +
+    ' [Filler note: Placeholder text for what this specific gig moment meant to me — how the floor reacted, why this blend mattered in that room, and the energy in the booth.]'
+  );
+}
+
+function buildClipsHtml() {
+  const total = state.vinyls.length;
+  const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
+  if (!activeClip) {
+    return `<div class="section-body">Syncing vinyl crate from Google Drive...</div>`;
+  }
+
+  // Render all 21 pure round 12" Vinyl Discs (zero rectangular boxes on the discs!)
+  const allDiscsHtml = state.vinyls
+    .map((item, idx) => {
+      const offsetStr = computeCrateOffset(idx, state.clipIndex, total);
+      const isFront = idx === state.clipIndex;
+      const isLoaded = isFront && state.isVinylLoaded;
+
+      return `
+        <div
+          class="vinyl-record-unit ${isLoaded ? 'is-loaded-on-turntable' : ''}"
+          data-offset="${offsetStr}"
+          data-vinyl-idx="${idx}"
+        >
+          <div class="crate-vinyl-disc-body">
+            <div class="disc-wax-sheen"></div>
+            <span class="disc-top-rim-tag">${item.catalogNo} • ${item.bpm} BPM</span>
+
+            <div class="disc-center-label-window">
+              <video
+                src="${item.localUrl}#t=0.5"
+                playsinline
+                loop
+                muted
+                preload="metadata"
+              ></video>
+              <span class="disc-spindle-hole"></span>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="clips-crate-wrapper ${state.isVinylLoaded ? 'is-vinyl-pulled' : ''}" id="clips-crate-wrapper">
+      <!-- 1A. Big Pulled-Up Video Stage (Expands when any Vinyl is Pulled Up from the Crate!) -->
+      <div class="pulled-vinyl-video-stage" id="pulled-vinyl-video-stage">
+        <div class="pulled-video-topbar">
+          <span id="pulled-video-title">
+            ● playing vinyl ${String(state.clipIndex + 1).padStart(2, '0')} // ${activeClip.blendSub} (${activeClip.bpm} BPM)
+          </span>
+          <button class="screen-back-btn" id="btn-put-back-crate" type="button">
+            ▾ put vinyl back in crate
+          </button>
+        </div>
+        <div class="pulled-video-viewport">
+          <video
+            id="active-pulled-video"
+            src="${activeClip.localUrl}"
+            playsinline
+            loop
+            ${state.isMuted ? 'muted' : ''}
+            preload="metadata"
+          ></video>
+        </div>
+      </div>
+
+      <!-- 1B. Up-to-Down 3D Crate of Pure Round 12" Vinyl Discs + Plain Side Text -->
+      <div class="vinyl-crate-bin" id="vinyl-crate-bin" title="Scroll up & down or drag vertically to flip through vinyls">
+        <div class="crate-3d-stack" id="crate-3d-stack">
+          ${allDiscsHtml}
+        </div>
+        <aside class="crate-side-note">
+          <strong id="crate-counter-text">vinyl ${String(state.clipIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}</strong>
+          <span id="crate-side-clip-name" style="color:var(--fg)">${activeClip.blendSub}</span>
+          <span>scroll up / down to flip crate ↕</span>
+          <span style="color:var(--fg-dim)">click front vinyl to pull up video ▲</span>
+        </aside>
+      </div>
+
+      <!-- Crate Flipping & Quick Record Number Bar -->
+      <div class="crate-controls-strip">
+        <div style="display:flex;gap:10px;align-items:center">
+          <button class="text-link-btn" id="btn-crate-prev" type="button">↑ prev vinyl</button>
+          <button class="text-link-btn active" id="btn-crate-load" type="button">
+            ${state.isVinylLoaded ? '▾ put vinyl back in crate' : 'pull up vinyl & play video ▲'}
+          </button>
+          <button class="text-link-btn" id="btn-crate-next" type="button">↓ next vinyl</button>
+        </div>
+
+        <div class="crate-index-pills" id="crate-index-pills">
+          ${state.vinyls
+            .map(
+              (v, idx) => `
+            <button
+              class="crate-idx-pill ${idx === state.clipIndex ? 'active' : ''}"
+              data-jump-idx="${idx}"
+              type="button"
+              title="${v.blendSub}"
+            >
+              ${String(idx + 1).padStart(2, '0')}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <!-- 2. Below the Crate / Video: What This Clip Means to Me (Filler Text for Now) -->
+      <div class="crate-meaning-below">
+        <div class="meaning-below-header">
+          <span id="meaning-kicker-left">what this clip means to me // ${activeClip.catalogNo}</span>
+          <span id="meaning-kicker-right">${activeClip.blendSub} (${activeClip.bpm} BPM)</span>
+        </div>
+
+        <h3 class="meaning-below-title" id="meaning-below-title">“${activeClip.meaningTitle}”</h3>
+        <p class="meaning-below-body" id="meaning-below-body">${getFillerMeaningText(activeClip)}</p>
+
+        <div class="thin-progress-track" id="clip-progress-track" title="Click to seek or spin the left turntable to scratch">
+          <div class="thin-progress-fill" id="clip-progress-fill"></div>
+        </div>
+
+        <div class="meaning-transport-row">
+          <span id="clip-time-readout">
+            ${
+              state.isVinylLoaded
+                ? '00:00 / 00:00 — spin left turntable to scratch fwd / back'
+                : 'scroll crate up/down to browse — click front vinyl to pull up big video'
+            }
+          </span>
+          <div style="display:flex;gap:12px">
+            <button class="text-link-btn" id="btn-clip-rew" type="button">‹‹ scratch back</button>
+            <button class="text-link-btn active" id="btn-clip-play" type="button">
+              ${state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play'}
+            </button>
+            <button class="text-link-btn" id="btn-clip-fwd" type="button">scratch fwd ››</button>
+            <button class="text-link-btn" id="btn-clip-mute" type="button">
+              ${state.isMuted ? 'unmute' : 'mute'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Updates `data-offset`, pulled-up video state, and below-crate meaning text in-place
+ * without destroying the DOM, so both the 3D up-to-down flip and the big video pull-up animate at 60fps!
+ */
+function updateCrateInPlace() {
+  const total = state.vinyls.length;
+  const activeClip = state.vinyls[state.clipIndex];
+  if (!activeClip) return;
+
+  const wrapper = document.getElementById('clips-crate-wrapper');
+  if (wrapper) {
+    wrapper.classList.toggle('is-vinyl-pulled', state.isVinylLoaded);
+  }
+
+  const pulledTitle = document.getElementById('pulled-video-title');
+  if (pulledTitle) {
+    pulledTitle.textContent = `${
+      state.isPlaying ? '● playing' : 'paused'
+    } vinyl ${String(state.clipIndex + 1).padStart(2, '0')} // ${activeClip.blendSub} (${activeClip.bpm} BPM)`;
+  }
+
+  document.querySelectorAll('.vinyl-record-unit').forEach((unit) => {
+    const idx = parseInt(unit.dataset.vinylIdx, 10);
+    const offsetStr = computeCrateOffset(idx, state.clipIndex, total);
+    unit.dataset.offset = offsetStr;
+    const isFront = idx === state.clipIndex;
+    const isLoaded = isFront && state.isVinylLoaded;
+    unit.classList.toggle('is-loaded-on-turntable', isLoaded);
+
+    const lipAction = unit.querySelector('[data-lip-action]');
+    if (lipAction) {
+      lipAction.textContent = isLoaded
+        ? state.isPlaying
+          ? '● playing on platter'
+          : 'paused on platter'
+        : 'click disc to pull up video ▲';
+    }
+  });
+
+  const counterEl = document.getElementById('crate-counter-text');
+  if (counterEl) {
+    counterEl.textContent = `vinyl ${String(state.clipIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+  }
+  const sideNameEl = document.getElementById('crate-side-clip-name');
+  if (sideNameEl) {
+    sideNameEl.textContent = activeClip.blendSub;
+  }
+
+  document.querySelectorAll('.crate-idx-pill').forEach((pill) => {
+    const idx = parseInt(pill.dataset.jumpIdx, 10);
+    pill.classList.toggle('active', idx === state.clipIndex);
+  });
+
+  const loadBtn = document.getElementById('btn-crate-load');
+  if (loadBtn) {
+    loadBtn.textContent = state.isVinylLoaded ? '▾ put vinyl back in crate' : 'pull up vinyl & play video ▲';
+  }
+
+  const playBtn = document.getElementById('btn-clip-play');
+  if (playBtn) {
+    playBtn.textContent = state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play';
+  }
+
+  const kLeft = document.getElementById('meaning-kicker-left');
+  const kRight = document.getElementById('meaning-kicker-right');
+  const titleEl = document.getElementById('meaning-below-title');
+  const bodyEl = document.getElementById('meaning-below-body');
+  const timeEl = document.getElementById('clip-time-readout');
+  const fillEl = document.getElementById('clip-progress-fill');
+
+  if (kLeft) kLeft.textContent = `what this clip means to me // ${activeClip.catalogNo}`;
+  if (kRight) kRight.textContent = `${activeClip.blendSub} (${activeClip.bpm} BPM)`;
+  if (titleEl) titleEl.textContent = `“${activeClip.meaningTitle}”`;
+  if (bodyEl) bodyEl.textContent = getFillerMeaningText(activeClip);
+  if (!state.isVinylLoaded) {
+    if (timeEl) timeEl.textContent = 'scroll crate up/down to browse — click front vinyl to pull up big video';
+    if (fillEl) fillEl.style.width = '0%';
+  }
+}
+
+function bindClipsEvents(scope) {
+  if (!scope) return;
+  const crateBin = scope.querySelector('#vinyl-crate-bin');
+  const fill = scope.querySelector('#clip-progress-fill');
+  const timeEl = scope.querySelector('#clip-time-readout');
+  const pulledVideo = scope.querySelector('#active-pulled-video');
+
+  if (pulledVideo) {
+    pulledVideo.addEventListener('timeupdate', () => {
+      if (!state.isVinylLoaded) return;
+      if (fill && Number.isFinite(pulledVideo.duration) && pulledVideo.duration > 0) {
+        fill.style.width = `${((pulledVideo.currentTime / pulledVideo.duration) * 100).toFixed(1)}%`;
+      }
+      if (timeEl && Number.isFinite(pulledVideo.duration)) {
+        timeEl.textContent = `${formatTime(pulledVideo.currentTime)} / ${formatTime(pulledVideo.duration)} — spin left turntable to scratch`;
+      }
+    });
+  }
+
+  scope.querySelector('#btn-put-back-crate')?.addEventListener('click', () => {
+    unloadClipFromTurntable();
+  });
+
+  scope.querySelectorAll('.vinyl-record-unit').forEach((unit) => {
+    const idx = parseInt(unit.dataset.vinylIdx, 10);
+    unit.addEventListener('click', () => {
+      if (idx === state.clipIndex) {
+        if (!state.isVinylLoaded) {
+          loadSelectedClipOntoTurntable();
+        } else {
+          handlePlayPause();
+        }
+      } else {
+        soundEngine.playWheelTick(1.4);
+        jumpToCrateIndex(idx);
+      }
+    });
+  });
+
+  // Up-to-Down Mouse Wheel / Trackpad Scrolling on the Crate
+  if (crateBin) {
+    let wheelAccum = 0;
+    crateBin.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        wheelAccum += e.deltaY;
+        const THRESHOLD = 36;
+        while (Math.abs(wheelAccum) >= THRESHOLD) {
+          const dir = wheelAccum > 0 ? 1 : -1;
+          wheelAccum -= dir * THRESHOLD;
+          soundEngine.playWheelTick(1.3);
+          stepCrateSelection(dir);
+        }
+      },
+      { passive: false }
+    );
+
+    // Up-to-Down Vertical Dragging (like pulling records forward/down with your fingers)
+    let isDraggingCrate = false;
+    let dragStartY = 0;
+    crateBin.addEventListener('pointerdown', (e) => {
+      isDraggingCrate = true;
+      dragStartY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDraggingCrate) return;
+      const dy = e.clientY - dragStartY;
+      if (Math.abs(dy) >= 34) {
+        const dir = dy > 0 ? 1 : -1;
+        dragStartY = e.clientY;
+        soundEngine.playWheelTick(1.3);
+        stepCrateSelection(dir);
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      isDraggingCrate = false;
+    });
+  }
+
+  scope.querySelector('#btn-crate-prev')?.addEventListener('click', () => {
+    soundEngine.playWheelTick(1.2);
+    stepCrateSelection(-1);
+  });
+
+  scope.querySelector('#btn-crate-next')?.addEventListener('click', () => {
+    soundEngine.playWheelTick(1.2);
+    stepCrateSelection(1);
+  });
+
+  scope.querySelector('#btn-crate-load')?.addEventListener('click', () => {
+    if (state.isVinylLoaded) {
+      unloadClipFromTurntable();
+    } else {
+      loadSelectedClipOntoTurntable();
+    }
+  });
+
+  scope.querySelectorAll('[data-jump-idx]').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      const idx = parseInt(pill.dataset.jumpIdx, 10);
+      soundEngine.playWheelTick(1.2);
+      jumpToCrateIndex(idx);
+    });
+  });
+
+  scope.querySelector('#btn-clip-play')?.addEventListener('click', () => {
+    if (!state.isVinylLoaded) {
+      loadSelectedClipOntoTurntable();
+    } else {
+      handlePlayPause();
+    }
+  });
+
+  scope.querySelector('#btn-clip-rew')?.addEventListener('click', () => {
+    soundEngine.playVinylScrubGrain(-18);
+    scrubClipVideo(-3.0);
+  });
+
+  scope.querySelector('#btn-clip-fwd')?.addEventListener('click', () => {
+    soundEngine.playVinylScrubGrain(18);
+    scrubClipVideo(3.0);
+  });
+
+  scope.querySelector('#btn-clip-mute')?.addEventListener('click', (e) => {
+    state.isMuted = !state.isMuted;
+    const v = getActiveVideoEl();
+    if (v) v.muted = state.isMuted;
+    e.currentTarget.textContent = state.isMuted ? 'unmute' : 'mute';
+  });
+
+  const track = scope.querySelector('#clip-progress-track');
+  if (track) {
+    track.addEventListener('pointerdown', (e) => {
+      const v = getActiveVideoEl();
+      if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      v.currentTime = ratio * v.duration;
+    });
+  }
+}
+
+/* ==========================================================================
+   SECTION 01, 03, 04 BUILDERS
    ========================================================================== */
 function buildAboutHtml() {
   const photo = state.photos[state.photoIndex] || state.photos[0];
@@ -395,266 +1135,6 @@ function bindAboutEvents(scope) {
       bindAboutEvents(scope);
     });
   });
-}
-
-function buildClipsHtml() {
-  const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
-  if (!activeClip) {
-    return `<div class="section-body">Syncing clips from Google Drive...</div>`;
-  }
-
-  return `
-    <div class="clips-split-layout">
-      <div class="clips-list-pane">
-        ${state.vinyls
-          .map(
-            (v, idx) => `
-          <div class="clip-row ${idx === state.clipIndex ? 'selected' : ''}" data-clip-idx="${idx}">
-            <span class="clip-title">${v.title}</span>
-            <span class="clip-meta">${idx === state.clipIndex && state.isVinylLoaded ? '● on deck' : `${v.bpm}`}</span>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      <div class="clip-stage-pane">
-        <div class="vinyl-video-frame">
-          <video
-            id="active-clip-video"
-            src="${activeClip.localUrl}"
-            playsinline
-            loop
-            ${state.isMuted ? 'muted' : ''}
-            preload="metadata"
-          ></video>
-
-          <div class="vinyl-unloaded-prompt ${state.isVinylLoaded ? 'hidden' : ''}">
-            <div class="minimal-vinyl-icon"></div>
-            <div style="font-size:0.78rem;color:var(--fg-muted)">
-              ${activeClip.catalogNo} • ${activeClip.bpm} BPM
-            </div>
-            <div style="font-size:1.15rem">${activeClip.title}</div>
-            <p style="font-size:0.84rem;color:var(--fg-muted);max-width:34ch">
-              Load this clip onto the vinyl platter to play and wheel it forward or backward.
-            </p>
-            <button class="mono-btn solid" id="btn-load-vinyl" type="button">
-              load vinyl & play
-            </button>
-          </div>
-        </div>
-
-        <div class="clip-transport-footer">
-          <!-- Tactile Single-Vinyl Platter right inside the player for wheeling forward & backward -->
-          <div
-            class="inline-vinyl-jog"
-            id="inline-vinyl-jog"
-            title="Drag in a circle or two-finger scroll to wheel video forward & backward"
-          >
-            <div class="inline-vinyl-notch"></div>
-          </div>
-
-          <div class="transport-right-stack">
-            <div class="thin-progress-track" id="clip-progress-track" title="Click to scrub or spin the vinyl platter">
-              <div class="thin-progress-fill" id="clip-progress-fill"></div>
-            </div>
-            <div class="transport-meta-row">
-              <span id="clip-time-readout">00:00 / 00:00 — spin vinyl to wheel</span>
-              <div class="transport-btn-group">
-                <button class="text-link-btn" id="btn-clip-rew" type="button">‹‹ -3s</button>
-                <button class="text-link-btn active" id="btn-clip-play" type="button">
-                  ${state.isVinylLoaded && state.isPlaying ? 'pause' : 'load / play'}
-                </button>
-                <button class="text-link-btn" id="btn-clip-fwd" type="button">+3s ››</button>
-                <button class="text-link-btn" id="btn-clip-mute" type="button">
-                  ${state.isMuted ? 'unmute' : 'mute'}
-                </button>
-                ${
-                  state.isVinylLoaded
-                    ? `<button class="text-link-btn" id="btn-clip-unload" type="button">unload vinyl</button>`
-                    : ''
-                }
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function bindClipsEvents(scope) {
-  const video = scope.querySelector('#active-clip-video');
-  const fill = scope.querySelector('#clip-progress-fill');
-  const timeEl = scope.querySelector('#clip-time-readout');
-  const vinylJog = scope.querySelector('#inline-vinyl-jog');
-
-  if (video) {
-    video.addEventListener('timeupdate', () => {
-      if (fill && Number.isFinite(video.duration) && video.duration > 0) {
-        fill.style.width = `${((video.currentTime / video.duration) * 100).toFixed(1)}%`;
-      }
-      if (timeEl && Number.isFinite(video.duration)) {
-        timeEl.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)} — spin vinyl to wheel`;
-      }
-    });
-
-    if (state.isVinylLoaded && state.isPlaying) {
-      video.play().catch(() => {
-        video.muted = true;
-        state.isMuted = true;
-        video.play().catch(() => {});
-      });
-    }
-  }
-
-  // Spin the inline vinyl platter at 33.3 RPM when playing, and allow circular drag/wheel scrubbing!
-  if (inlineVinylRaf) cancelAnimationFrame(inlineVinylRaf);
-  let isDraggingVinyl = false;
-  let prevJogAngle = null;
-  let lastVinylTick = performance.now();
-
-  const spinTick = (now) => {
-    const dt = (now - lastVinylTick) / 1000;
-    lastVinylTick = now;
-    if (state.isVinylLoaded && state.isPlaying && !isDraggingVinyl && vinylJog) {
-      state.inlineVinylAngle = (state.inlineVinylAngle + dt * 180) % 360;
-      vinylJog.style.transform = `rotate(${state.inlineVinylAngle.toFixed(1)}deg)`;
-    }
-    inlineVinylRaf = requestAnimationFrame(spinTick);
-  };
-  inlineVinylRaf = requestAnimationFrame(spinTick);
-
-  if (vinylJog) {
-    const getJogAngle = (cx, cy) => {
-      const r = vinylJog.getBoundingClientRect();
-      return Math.atan2(cy - (r.top + r.height / 2), cx - (r.left + r.width / 2)) * (180 / Math.PI);
-    };
-
-    vinylJog.addEventListener('pointerdown', (e) => {
-      isDraggingVinyl = true;
-      prevJogAngle = getJogAngle(e.clientX, e.clientY);
-      if (!state.isVinylLoaded) {
-        state.isVinylLoaded = true;
-        state.isPlaying = true;
-        scope.querySelector('.vinyl-unloaded-prompt')?.classList.add('hidden');
-        video?.play().catch(() => {});
-      }
-      try {
-        vinylJog.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore
-      }
-    });
-
-    vinylJog.addEventListener('pointermove', (e) => {
-      if (!isDraggingVinyl || prevJogAngle === null) return;
-      const cur = getJogAngle(e.clientX, e.clientY);
-      let delta = cur - prevJogAngle;
-      while (delta > 180) delta -= 360;
-      while (delta < -180) delta += 360;
-      prevJogAngle = cur;
-      state.inlineVinylAngle = (state.inlineVinylAngle + delta) % 360;
-      vinylJog.style.transform = `rotate(${state.inlineVinylAngle.toFixed(1)}deg)`;
-      soundEngine.playVinylScrubGrain(delta);
-      scrubClipVideo((delta / 360) * 5.0);
-    });
-
-    vinylJog.addEventListener('pointerup', () => {
-      isDraggingVinyl = false;
-      prevJogAngle = null;
-    });
-
-    vinylJog.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        if (!state.isVinylLoaded) {
-          state.isVinylLoaded = true;
-          state.isPlaying = true;
-          scope.querySelector('.vinyl-unloaded-prompt')?.classList.add('hidden');
-          video?.play().catch(() => {});
-        }
-        const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        const delta = Math.max(-28, Math.min(28, raw * 0.4));
-        state.inlineVinylAngle = (state.inlineVinylAngle + delta) % 360;
-        vinylJog.style.transform = `rotate(${state.inlineVinylAngle.toFixed(1)}deg)`;
-        soundEngine.playVinylScrubGrain(delta);
-        scrubClipVideo((delta / 360) * 5.0);
-      },
-      { passive: false }
-    );
-  }
-
-  const refreshClipsContainer = () => {
-    scope.innerHTML = buildClipsHtml();
-    bindClipsEvents(scope);
-  };
-
-  scope.querySelectorAll('.clip-row').forEach((row) => {
-    row.addEventListener('click', () => {
-      const idx = parseInt(row.dataset.clipIdx, 10);
-      state.clipIndex = idx;
-      state.isVinylLoaded = true;
-      state.isPlaying = true;
-      soundEngine.playVinylLoad(true);
-      refreshClipsContainer();
-    });
-  });
-
-  scope.querySelector('#btn-load-vinyl')?.addEventListener('click', () => {
-    state.isVinylLoaded = true;
-    state.isPlaying = true;
-    soundEngine.playVinylLoad(true);
-    refreshClipsContainer();
-  });
-
-  scope.querySelector('#btn-clip-play')?.addEventListener('click', () => {
-    if (!state.isVinylLoaded) {
-      state.isVinylLoaded = true;
-      state.isPlaying = true;
-      soundEngine.playVinylLoad(true);
-      refreshClipsContainer();
-    } else {
-      handlePlayPause();
-    }
-  });
-
-  scope.querySelector('#btn-clip-rew')?.addEventListener('click', () => {
-    soundEngine.playVinylScrubGrain(-15);
-    scrubClipVideo(-3.0);
-  });
-
-  scope.querySelector('#btn-clip-fwd')?.addEventListener('click', () => {
-    soundEngine.playVinylScrubGrain(15);
-    scrubClipVideo(3.0);
-  });
-
-  scope.querySelector('#btn-clip-mute')?.addEventListener('click', (e) => {
-    state.isMuted = !state.isMuted;
-    if (video) video.muted = state.isMuted;
-    e.currentTarget.textContent = state.isMuted ? 'unmute' : 'mute';
-  });
-
-  scope.querySelector('#btn-clip-unload')?.addEventListener('click', () => {
-    state.isVinylLoaded = false;
-    state.isPlaying = false;
-    soundEngine.playVinylLoad(false);
-    refreshClipsContainer();
-  });
-
-  const track = scope.querySelector('#clip-progress-track');
-  if (track && video) {
-    track.addEventListener('pointerdown', (e) => {
-      if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-      const rect = track.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      video.currentTime = ratio * video.duration;
-    });
-  }
-
-  const selectedRow = scope.querySelector('.clip-row.selected');
-  if (selectedRow) selectedRow.scrollIntoView({ block: 'nearest' });
 }
 
 function buildSetsHtml() {
@@ -736,16 +1216,51 @@ async function renderPlaylistsInner(container) {
     state.recommendation = await askTheSelector({ query: '', genreId: 'all' });
   }
 
-  const activeTrack = state.activeSpotifyTrack || SELECTOR_CRATE[0];
+  const sp = state.spotifyData;
+  const publicPlaylists = (sp.playlists || []).filter((pl) => pl.public !== false);
+  const tracksToList = sp.recentTracks?.length ? sp.recentTracks : SELECTOR_CRATE;
+
+  if (!state.activeSpotifyTrack) {
+    state.activeSpotifyTrack = sp.nowPlaying || tracksToList[0] || SELECTOR_CRATE[0];
+  }
+  if (!state.activeSpotifyPlaylistId && publicPlaylists.length > 0) {
+    state.activeSpotifyPlaylistId = publicPlaylists[0].id;
+  }
+
+  const activeTrack = state.activeSpotifyTrack;
+  const activePlaylistId = state.activeSpotifyPlaylistId;
   const rec = state.recommendation;
+
+  const usePlaylistEmbed = state.spotifyEmbedType === 'playlist' && Boolean(activePlaylistId);
+  const embedUrl = usePlaylistEmbed
+    ? `https://open.spotify.com/embed/playlist/${activePlaylistId}?utm_source=generator&theme=0`
+    : `https://open.spotify.com/embed/track/${activeTrack.spotifyTrackId || activeTrack.id}?utm_source=generator&theme=0`;
 
   container.innerHTML = `
     <div class="playlists-grid">
       <div class="playlist-col">
-        <div class="tracklist-heading">currently spinning on spotify</div>
+        <div class="tracklist-heading" style="display:flex;justify-content:space-between;align-items:center">
+          <span>spotify — ${sp.status === 'CONNECTED' ? 'live library connected' : 'rotation & setup'}</span>
+          ${
+            sp.status === 'CONNECTED'
+              ? `<a class="text-link-btn" href="https://open.spotify.com" target="_blank" rel="noopener">Spotify ↗</a>`
+              : `<a class="text-link-btn active" href="${sp.loginUrl}">connect spotify ↗</a>`
+          }
+        </div>
+
+        ${
+          sp.status !== 'CONNECTED' && sp.message
+            ? `
+          <div style="border:1px solid var(--line-strong);padding:10px 12px;font-size:0.74rem;color:var(--fg-muted);line-height:1.5">
+            ${sp.message}
+          </div>
+        `
+            : ''
+        }
+
         <div style="border:1px solid var(--line);overflow:hidden;background:#000">
           <iframe
-            src="https://open.spotify.com/embed/track/${activeTrack.spotifyTrackId}?utm_source=generator&theme=0"
+            src="${embedUrl}"
             width="100%"
             height="152"
             frameBorder="0"
@@ -754,20 +1269,46 @@ async function renderPlaylistsInner(container) {
           ></iframe>
         </div>
 
-        <div class="tracklist-heading" style="margin-top:4px">selector rotation</div>
-        <div style="max-height:210px;overflow-y:auto">
-          ${SELECTOR_CRATE.map(
-            (item) => `
+        ${
+          publicPlaylists.length > 0
+            ? `
+          <div class="tracklist-heading" style="margin-top:4px">my spotify playlists (${publicPlaylists.length})</div>
+          <div style="max-height:165px;overflow-y:auto">
+            ${publicPlaylists
+              .map(
+                (pl) => `
+              <div
+                class="clip-row ${usePlaylistEmbed && activePlaylistId === pl.id ? 'selected' : ''}"
+                data-playlist-id="${pl.id}"
+              >
+                <span class="clip-title">${pl.name}</span>
+                <span class="clip-meta">${pl.totalItems} tracks</span>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        `
+            : ''
+        }
+
+        <div class="tracklist-heading" style="margin-top:4px">
+          ${sp.status === 'CONNECTED' ? 'recently played on spotify' : 'selector rotation'}
+        </div>
+        <div style="max-height:185px;overflow-y:auto">
+          ${tracksToList
+            .map(
+              (item) => `
             <div
-              class="clip-row ${item.id === activeTrack.id ? 'selected' : ''}"
+              class="clip-row ${!usePlaylistEmbed && item.id === activeTrack.id ? 'selected' : ''}"
               data-spotify-id="${item.id}"
-              style="padding:9px 10px"
             >
               <span class="clip-title">${item.title} — ${item.artist}</span>
-              <span class="clip-meta">${item.bpm}</span>
+              <span class="clip-meta">${item.bpm || 'Spotify'}</span>
             </div>
           `
-          ).join('')}
+            )
+            .join('')}
         </div>
       </div>
 
@@ -825,10 +1366,19 @@ async function renderPlaylistsInner(container) {
     </div>
   `;
 
+  container.querySelectorAll('[data-playlist-id]').forEach((row) => {
+    row.addEventListener('click', () => {
+      state.spotifyEmbedType = 'playlist';
+      state.activeSpotifyPlaylistId = row.dataset.playlistId;
+      renderPlaylistsInner(container);
+    });
+  });
+
   container.querySelectorAll('[data-spotify-id]').forEach((row) => {
     row.addEventListener('click', () => {
-      const found = SELECTOR_CRATE.find((t) => t.id === row.dataset.spotifyId);
+      const found = tracksToList.find((t) => t.id === row.dataset.spotifyId);
       if (found) {
+        state.spotifyEmbedType = 'track';
         state.activeSpotifyTrack = found;
         renderPlaylistsInner(container);
       }
@@ -844,6 +1394,7 @@ async function renderPlaylistsInner(container) {
         genreId: state.selectedGenreId,
         previousTrackId: state.recommendation?.track?.id
       });
+      state.spotifyEmbedType = 'track';
       state.activeSpotifyTrack = state.recommendation.track;
       renderPlaylistsInner(container);
     });
@@ -858,12 +1409,14 @@ async function renderPlaylistsInner(container) {
       genreId: state.selectedGenreId,
       previousTrackId: state.recommendation?.track?.id
     });
+    state.spotifyEmbedType = 'track';
     state.activeSpotifyTrack = state.recommendation.track;
     renderPlaylistsInner(container);
   });
 
   container.querySelector('#btn-load-rec-track')?.addEventListener('click', () => {
     if (state.recommendation?.track) {
+      state.spotifyEmbedType = 'track';
       state.activeSpotifyTrack = state.recommendation.track;
       renderPlaylistsInner(container);
     }
@@ -889,7 +1442,7 @@ function renderFullOrderedView(container) {
           02
           <strong>my clips</strong>
         </div>
-        <div class="ipod-screen" id="ordered-clips-mount">${buildClipsHtml()}</div>
+        <div id="ordered-clips-mount">${buildClipsHtml()}</div>
       </section>
 
       <section class="ordered-section-block">
@@ -919,7 +1472,7 @@ function renderFullOrderedView(container) {
 // Global Keyboard Navigation
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (state.viewMode !== 'wheel') return;
+  if (state.viewMode !== 'wheel' || state.isTransitioning) return;
 
   if (state.activeSection === null && wheelInstance) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
@@ -941,16 +1494,29 @@ window.addEventListener('keydown', (e) => {
       transitionToSection(chosen.id);
     }
   } else if (state.activeSection !== null) {
-    if (e.key === 'Escape' || e.key === 'Backspace') {
+    if (e.key === 'Escape') {
       e.preventDefault();
       soundEngine.playCuePadClick(780);
       transitionToHomeWheel();
+    } else if (e.key === 'Backspace' && state.activeSection === 'clips' && state.isVinylLoaded) {
+      e.preventDefault();
+      unloadClipFromTurntable();
+    } else if (e.key === 'ArrowDown' && state.activeSection === 'clips') {
+      e.preventDefault();
+      soundEngine.playWheelTick(1.2);
+      stepCrateSelection(1);
+    } else if (e.key === 'ArrowUp' && state.activeSection === 'clips') {
+      e.preventDefault();
+      soundEngine.playWheelTick(1.2);
+      stepCrateSelection(-1);
     } else if (e.key === 'ArrowRight' && state.activeSection === 'clips' && state.isVinylLoaded) {
       e.preventDefault();
-      scrubClipVideo(2.0);
+      soundEngine.playVinylScrubGrain(16);
+      scrubClipVideo(2.5);
     } else if (e.key === 'ArrowLeft' && state.activeSection === 'clips' && state.isVinylLoaded) {
       e.preventDefault();
-      scrubClipVideo(-2.0);
+      soundEngine.playVinylScrubGrain(-16);
+      scrubClipVideo(-2.5);
     } else if (e.key === ' ' && state.activeSection === 'clips' && state.isVinylLoaded) {
       e.preventDefault();
       handlePlayPause();
@@ -959,8 +1525,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 async function init() {
+  // Start Overmono - Welcome to Leonida synchronously at t=0ms on page load!
+  initOpeningThemeAudio();
   await loadManifest();
   renderApp();
+  updateThemeButtonText();
 }
 
 init();
