@@ -1,0 +1,18 @@
+{
+  "name": "easymanie-epk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "easymanie — Single-Vinyl Video Deck & Interactive DJ Press Kit (EPK)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync:drive": "node scripts/sync-drive.mjs",
+    "sync:drive:download": "node scripts/sync-drive.mjs --download",
+    "spotify:auth": "node scripts/get-spotify-token.js"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}
