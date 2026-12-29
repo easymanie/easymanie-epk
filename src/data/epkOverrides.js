@@ -1,7 +1,7 @@
 /**
- * Human-Editable Overrides, Gig Stories, Side Tracklists & Selector Crate
+ * Human-Editable Overrides, Personal Meaning Titles for Clips, Gig Sets & Selector Crate
  * Merged non-destructively over `driveManifest.json` so re-syncing Google Drive
- * never overwrites your stories, venue notes, or tracklists.
+ * never overwrites your personal meanings, stories, or tracklists.
  */
 
 export const ARTIST_PROFILE = {
@@ -36,131 +36,228 @@ export const ARTIST_PROFILE = {
 };
 
 /**
- * Per-Vinyl / Per-Gig Stories & Side Tracklists
- * Keys match either exact filename fragments (case-insensitive) or Google Drive File IDs.
- * Any new video uploaded to Drive automatically gets a default entry and can be customized here.
+ * Per-Vinyl Personal Meaning Titles & Stories (`02 / my clips`)
+ * Every video in Section 2 is titled by *what that moment meant to you* rather than a dry filename.
+ * You can edit any `meaningTitle` and `story` below anytime!
  */
 export const VINYL_OVERRIDES = {
   'benga x fred again': {
-    title: 'Benga × Fred Again..',
+    meaningTitle: 'when 2008 croydon met 2024 london in a bangalore basement',
+    blendSub: 'Benga × Fred Again..',
     venue: 'BLR Basement Sweatbox',
-    date: '2026 // PEAK HOUR',
+    date: 'PEAK HOUR',
     bpm: 140,
-    vibeTag: 'UK DUBSTEP × GARAGE RELOAD',
     story:
-      "When you drop Croydon's classic 2008 wobble weight straight underneath modern UK garage vocal euphoria, the whole floor snaps in half. Nobody expects the low-end switch until it hits.",
+      "The exact second the room realized a 16-year-old dubstep bassline could sit underneath a modern garage vocal and tear the ceiling off. Nobody expected the low-end switch until it hit.",
     tracklist: [
       { time: '00:00', artist: 'Benga & Coki', title: "Night (Original 12'' Dub)", bpm: 140 },
-      { time: '00:14', artist: 'Fred again.. & Baby Keem', title: 'leavemealone (Club Stem Cut)', bpm: 140 },
-      { time: '00:29', artist: 'Skream', title: 'Midnight Request Line (Tease Loop)', bpm: 140 }
+      { time: '00:14', artist: 'Fred again.. & Baby Keem', title: 'leavemealone (Club Stem Cut)', bpm: 140 }
     ]
   },
   'harder better ghode chitte kudiyan brown': {
-    title: 'Harder Better × Ghode Chitte × Kudiyan Brown',
-    venue: 'Packed House // Bangalore',
-    date: '2026 // 1:30 AM',
+    meaningTitle: 'three decks locked & not a single still body in the room',
+    blendSub: 'Harder Better × Ghode Chitte × Kudiyan Brown',
+    venue: 'Packed House // BLR',
+    date: '1:30 AM',
     bpm: 128,
-    vibeTag: '3-DECK FRENCH TOUCH × DESI FLIP',
     story:
-      "Three tracks locked in the pocket at once: Daft Punk's vocoder grid driving the backbone while Punjabi hooks ride the off-beat snare. Pure unhinged smile energy in the room.",
+      "French Touch vocoders driving the grid while Punjabi hooks ride the off-beat snare on Deck 3. Pure unhinged smile energy.",
     tracklist: [
-      { time: '00:00', artist: 'Daft Punk', title: 'Harder, Better, Faster, Stronger (Acapella Loop)', bpm: 128 },
-      { time: '00:11', artist: 'Punjabi Club Tool', title: 'Ghode Chitte (Percussive Edit)', bpm: 128 },
-      { time: '00:24', artist: 'Desi Bass Flip', title: 'Brown Kudiyan (easymanie Live 3-Deck Blend)', bpm: 128 }
+      { time: '00:00', artist: 'Daft Punk', title: 'Harder, Better, Faster, Stronger', bpm: 128 },
+      { time: '00:11', artist: 'Desi Club Flip', title: 'Ghode Chitte × Kudiyan Brown', bpm: 128 }
     ]
   },
   'gxdswork x eastern jam': {
-    title: 'Gxdswork × Eastern Jam',
-    venue: 'BLRMassive // Heavyweight Session',
-    date: '2026 // MAIN ROOM',
+    meaningTitle: 'the drop that turned the front three rows into a pit',
+    blendSub: 'Gxdswork × Eastern Jam',
+    venue: 'Heavyweight Session // BLR',
+    date: 'MAIN ROOM',
     bpm: 145,
-    vibeTag: 'CHASE & STATUS × BASS WEIGHT',
     story:
-      "Eastern Jam's iconic tabla-and-synth lead is already nuclear on a proper club rig—flipping it into Gxdswork turns the front three rows into a moshpit within four bars.",
+      "Eastern Jam's tabla-and-synth lead is already nuclear on a proper rig — flipping it into Gxdswork made the whole front row lose their minds in four bars.",
     tracklist: [
-      { time: '00:00', artist: 'Chase & Status', title: 'Eastern Jam (VIP Intro)', bpm: 145 },
-      { time: '00:16', artist: 'Gxdswork', title: 'Heavyweight Dub (Double-Drop Switch)', bpm: 145 },
-      { time: '00:32', artist: 'Hamdi', title: 'Skanka (Percussion Tool)', bpm: 145 }
+      { time: '00:00', artist: 'Chase & Status', title: 'Eastern Jam', bpm: 145 },
+      { time: '00:16', artist: 'Gxdswork', title: 'Heavyweight Dub Switch', bpm: 145 }
     ]
   },
   'woman x masakali amapiano': {
-    title: 'Woman × Masakali (Amapiano Flip)',
-    venue: 'Sundowner -> Night Transition // BLR',
-    date: '2026 // GOLDEN HOUR',
+    meaningTitle: 'turning a nostalgic bollywood memory into a log-drum choir',
+    blendSub: 'Woman × Masakali (Amapiano Flip)',
+    venue: 'Golden Hour -> Night // BLR',
+    date: 'SUNDOWNER',
     bpm: 114,
-    vibeTag: 'DOJA CAT × A.R. RAHMAN LOG-DRUM',
     story:
-      "The ultimate hip-shaking bridge between polyrhythmic South African log-drums, Doja Cat's bounce, and A.R. Rahman's timeless Masakali melody. Instant hands-up moment every single time.",
+      "Threading South African Amapiano log-drums and Doja Cat's bounce underneath A.R. Rahman's Masakali. The whole floor sang every word while moving their hips.",
     tracklist: [
-      { time: '00:00', artist: 'Doja Cat', title: 'Woman (3-Step Amapiano Drum Stem)', bpm: 114 },
-      { time: '00:15', artist: 'A.R. Rahman / Mohit Chauhan', title: 'Masakali (Log-Drum Refix)', bpm: 114 },
-      { time: '00:34', artist: 'Tyler ICU', title: 'Mnike (Sub-Bass Loop)', bpm: 114 }
+      { time: '00:00', artist: 'Doja Cat', title: 'Woman (Amapiano Drum Stem)', bpm: 114 },
+      { time: '00:15', artist: 'A.R. Rahman', title: 'Masakali (Log-Drum Refix)', bpm: 114 }
     ]
   },
   'nasty girl smooth operatore': {
-    title: 'Nasty Girl × Smooth Operator',
-    venue: 'Late-Night Groove Room // BLR',
-    date: '2026 // GROOVE POCKET',
+    meaningTitle: 'silky, cheeky, and right in the pocket',
+    blendSub: 'Nasty Girl × Smooth Operator',
+    venue: 'Groove Room // BLR',
+    date: 'LATE NIGHT',
     bpm: 124,
-    vibeTag: 'SADE × B.I.G. SILKY TRANSITION',
     story:
-      "Spunky and cheeky without losing the velvet groove—threading Sade's saxophone warmth straight into high-stepping club percussion.",
+      "That moment when you don't need to slam the room with 140 BPM — just Sade's velvet saxophone sliding into a cheeky club groove.",
     tracklist: [
-      { time: '00:00', artist: 'Sade', title: 'Smooth Operator (House Groove Edit)', bpm: 124 },
-      { time: '00:18', artist: 'The Notorious B.I.G.', title: 'Nasty Girl (Club Acapella Cut)', bpm: 124 },
-      { time: '00:35', artist: 'Kaytranada', title: '10% (Instrumental Loop)', bpm: 124 }
+      { time: '00:00', artist: 'Sade', title: 'Smooth Operator (Groove Edit)', bpm: 124 },
+      { time: '00:18', artist: 'The Notorious B.I.G.', title: 'Nasty Girl (Acapella Cut)', bpm: 124 }
     ]
   },
   'nosleepbuddy x sir kholkar': {
-    title: 'nosleepbuddy × Sir Kholkar',
-    venue: 'Underground Selector Session // BLR',
-    date: '2026 // 2:15 AM',
+    meaningTitle: 'putting homegrown underground weapons on the loudest rig',
+    blendSub: 'nosleepbuddy × Sir Kholkar',
+    venue: 'Underground Session // BLR',
+    date: '2:15 AM',
     bpm: 136,
-    vibeTag: 'HOMEGROWN UNDERGROUND BASS',
     story:
-      "Championing homegrown Indian underground producers at peak time. Fast, gritty, and built for dancers who stay locked till lights-on.",
+      "Backing homegrown Indian underground producers at peak hour and watching the floor react like it's a global anthem.",
     tracklist: [
       { time: '00:00', artist: 'nosleepbuddy', title: 'Club Tool 01', bpm: 136 },
-      { time: '00:16', artist: 'Sir Kholkar', title: 'Percussive Weapon (Blend)', bpm: 136 }
+      { time: '00:16', artist: 'Sir Kholkar', title: 'Percussive Weapon', bpm: 136 }
     ]
   },
   kendrick: {
-    title: 'Kendrick Lamar // Club Dubplate',
-    venue: 'Peak-Time Floor // Bangalore',
-    date: '2026 // CROWD ERUPTION',
+    meaningTitle: 'every voice in the room shouting the bar at 130 bpm',
+    blendSub: 'Kendrick Lamar // Club Refix',
+    venue: 'Peak-Time Floor // BLR',
+    date: 'CROWD ERUPTION',
     bpm: 130,
-    vibeTag: 'WEST COAST BOUNCE × CLUB DRUMS',
     story:
-      "Giving Kendrick's cadence a 130 BPM club spine so the whole room raps every bar while moving at double the speed.",
+      "Giving Kendrick's cadence a 130 BPM club spine so the whole room raps every syllable while dancing at double speed.",
     tracklist: [
-      { time: '00:00', artist: 'Kendrick Lamar', title: 'Not Like Us / Backseat Freestyle (Club Flip)', bpm: 130 },
-      { time: '00:20', artist: 'Sammy Virji', title: 'Shella Verse (Drums Underneath)', bpm: 130 }
+      { time: '00:00', artist: 'Kendrick Lamar', title: 'Club Dubplate Flip', bpm: 130 }
     ]
   },
   hush: {
-    title: 'Hush // Late-Night Roller',
-    venue: 'Dark Room Session // BLR',
-    date: '2026 // 3:00 AM',
+    meaningTitle: '3 am eyes-closed rhythm when nobody wants to go home',
+    blendSub: 'Hush // Late-Night Roller',
+    venue: 'Dark Room // BLR',
+    date: '3:00 AM',
     bpm: 133,
-    vibeTag: 'HYPNOTIC PERCUSSIVE ROLLER',
     story:
-      "When the room is locked into a collective sweat and you don't need big festival drops—just relentless, rolling low-end tension.",
+      "Past 3 AM when you don't need big festival build-ups — just relentless, hypnotic percussive tension that keeps the room locked.",
     tracklist: [
-      { time: '00:00', artist: 'easymanie crate', title: 'Hush (133 BPM Club Edit)', bpm: 133 },
-      { time: '00:22', artist: 'Overmono', title: 'Good Lies (Percussive Loop)', bpm: 133 }
+      { time: '00:00', artist: 'easymanie crate', title: 'Hush (133 BPM Roller)', bpm: 133 }
     ]
+  },
+  '5k0a1521': {
+    meaningTitle: 'no barrier between the booth and the sweatbox (part i)',
+    blendSub: 'Live Gig Cut // 5K0A1521',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 138,
+    story: 'Right up against the front row — when the booth and the dancefloor breathe at the exact same tempo.'
+  },
+  '5k0a1551': {
+    meaningTitle: 'watching the back of the room catch the same wave (part ii)',
+    blendSub: 'Live Gig Cut // 5K0A1551',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 138,
+    story: 'When it is not just the front row jumping anymore, but all the way to the back wall.'
+  },
+  '5k0a1598': {
+    meaningTitle: 'hands up before the second bar even lands',
+    blendSub: 'Live Gig Cut // 5K0A1598',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 140,
+    story: 'That split-second recognition on the floor right as the incoming track teases in the mix.'
+  },
+  '5k0a1601': {
+    meaningTitle: 'pure rhythm — zero chemicals needed',
+    blendSub: 'Live Gig Cut // 5K0A1601',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 140,
+    story: 'Fast-paced, spunky, and completely given to the drum pocket.'
+  },
+  '5k0a1623': {
+    meaningTitle: 'holding the tension for sixteen bars before letting go',
+    blendSub: 'Live Gig Cut // 5K0A1623',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 140,
+    story: 'Letting the percussion strip all the way back before bringing the sub-bass back in.'
+  },
+  '5k0a1629': {
+    meaningTitle: 'the reload they begged for twice',
+    blendSub: 'Live Gig Cut // 5K0A1629',
+    venue: 'BLR Club Session',
+    date: 'LIVE ROLL',
+    bpm: 142,
+    story: 'When a transition hits so hard the only respectful thing to do is wheel it back.'
+  },
+  '5k0a3982': {
+    meaningTitle: 'warehouse pressure when the tempo crosses 140',
+    blendSub: 'Warehouse Cut // 5K0A3982',
+    venue: 'Warehouse Session // BLR',
+    date: 'PEAK TIME',
+    bpm: 142,
+    story: 'Pushing the room into faster breakbeats and bassline weight without losing the groove.'
+  },
+  '5k0a4005': {
+    meaningTitle: 'locked in the pocket at peak hour',
+    blendSub: 'Warehouse Cut // 5K0A4005',
+    venue: 'Warehouse Session // BLR',
+    date: 'PEAK TIME',
+    bpm: 144,
+    story: 'Three channels active on the mixer, cutting between vocals and drums on the fly.'
+  },
+  '5k0a4065': {
+    meaningTitle: 'the longest unbroken run of the night',
+    blendSub: 'Warehouse Cut // 5K0A4065',
+    venue: 'Warehouse Session // BLR',
+    date: 'PEAK TIME',
+    bpm: 145,
+    story: 'Full-sprint club momentum where one blend feeds straight into the next.'
+  },
+  '5k0a7237': {
+    meaningTitle: 'when the whole room leans into the switch together',
+    blendSub: 'Late Night Cut // 5K0A7237',
+    venue: 'Late Night Sweatbox // BLR',
+    date: '2:30 AM',
+    bpm: 134,
+    story: 'No genre boundaries left — just bounce, sweat, and collective release.'
+  },
+  '5k0a7247': {
+    meaningTitle: 'that 2:45 am second wind',
+    blendSub: 'Late Night Cut // 5K0A7247',
+    venue: 'Late Night Sweatbox // BLR',
+    date: '2:45 AM',
+    bpm: 136,
+    story: 'When everyone thought they were tired until the next bassline dropped.'
+  },
+  '5k0a7285': {
+    meaningTitle: 'closing the room with every hand in the air',
+    blendSub: 'Late Night Cut // 5K0A7285',
+    venue: 'Late Night Sweatbox // BLR',
+    date: 'CLOSING',
+    bpm: 138,
+    story: 'Leaving zero energy on the table for the final stretch of the night.'
+  },
+  c2564: {
+    meaningTitle: 'over-the-shoulder in the booth: reading the room half a bar ahead',
+    blendSub: 'Booth Perspective // C2564',
+    venue: 'Direct Booth Cam // BLR',
+    date: 'LIVE SET',
+    bpm: 132,
+    story: 'Up close on the decks — quick fader cuts, cueing in the headphones, and feeding off the floor.'
   }
 };
 
 /**
- * Default stories & side-tracklists for the 4 Multi-Clip Gig Camera Batches (`5K0A...` & `C2564`)
+ * Default stories & side-tracklists for Section 3 (`03 / my sets`)
  */
 export const GIG_GROUP_DEFAULTS = {
   'BLRMassive // Peak-Time Basement Session I': {
     venue: 'BLRMassive 052 // Bangalore',
     date: 'MAY 2026',
     story:
-      "No barrier between the booth and the front row. Everyone in the room was there for fast breaks, UK bass, and zero-pretense dancing—wheel it forward to any second and look at the crowd energy.",
+      "No barrier between the booth and the front row. Everyone in the room was there for fast breaks, UK bass, and zero-pretense dancing.",
     tracklist: [
       { time: '00:00', artist: 'Decemberkid', title: 'Addicted (Breaks Edit)', bpm: 136 },
       { time: '04:15', artist: 'Joy Orbison', title: 'flight fm (easymanie Quick-Cut)', bpm: 138 },
@@ -183,7 +280,7 @@ export const GIG_GROUP_DEFAULTS = {
     venue: 'Indiranagar Underground // BLR',
     date: '2026 // 2:30 AM',
     story:
-      "That sweet spot past 2 AM where genre rules evaporate—bouncing from speed garage to Amapiano flips to classic hip-hop acapellas over 134 BPM drums.",
+      "That sweet spot past 2 AM where genre rules evaporate — bouncing from speed garage to Amapiano flips to classic hip-hop acapellas over 134 BPM drums.",
     tracklist: [
       { time: '00:00', artist: 'Interplanetary Criminal', title: 'B.O.T.A. (Speed Garage Dub)', bpm: 136 },
       { time: '03:30', artist: 'Salute', title: 'Wait For It (Percussion Flip)', bpm: 134 },
@@ -194,7 +291,7 @@ export const GIG_GROUP_DEFAULTS = {
     venue: 'Booth Perspective // BLR',
     date: '2026 // LIVE DECK FOOTAGE',
     story:
-      "Up close on the decks—fast fader cuts, loop rolls, and reading the floor half a bar ahead.",
+      "Up close on the decks — fast fader cuts, loop rolls, and reading the floor half a bar ahead.",
     tracklist: [
       { time: '00:00', artist: 'Skrillex, Fred again.., Flowdan', title: 'Rumble (Breaks Edit)', bpm: 140 },
       { time: '03:15', artist: 'Bicep', title: 'Glue (Breakbeat VIP)', bpm: 134 }
@@ -202,9 +299,6 @@ export const GIG_GROUP_DEFAULTS = {
   }
 };
 
-/**
- * Curated Selector Crate (Used for Spotify Rotation & grounding the "Ask the Selector" LLM / Local Engine)
- */
 export const SELECTOR_CRATE = [
   {
     id: 'crate-01',
@@ -214,21 +308,21 @@ export const SELECTOR_CRATE = [
     bpm: 138,
     energy: '9.8/10',
     moodTags: ['bass', '140', 'gritty', 'peak-time', 'sweatbox', 'uk bass', 'dark', 'heavy'],
-    spotifyTrackId: '3K2S8c8fXPhT8A9V8f4S6T',
+    spotifyTrackId: '4Wrd7TpAgRmlUtcbpJCW3T',
     spotifySearchQuery: 'Joy Orbison flight fm',
     selectorNote: 'That rattling sub-bass growl clears out any polite energy in the room immediately. Essential 1 AM weapon.'
   },
   {
     id: 'crate-02',
-    title: 'Addicted (Decemberkid Breaks Edit)',
-    artist: 'Decemberkid',
+    title: 'Welcome to Leonida',
+    artist: 'Overmono',
     genre: 'Breaks / Fast Club',
     bpm: 136,
-    energy: '9.5/10',
-    moodTags: ['breaks', 'breakbeat', 'fast', 'spunky', 'vocal', 'euphoric', 'hands-up'],
-    spotifyTrackId: '4cOdK2wGLETKBW3PvgPWqT',
-    spotifySearchQuery: 'Addicted Breaks Edit',
-    selectorNote: 'Crispy rolling breakbeats with a vocal hook that locks the whole room into the same bounce.'
+    energy: '9.6/10',
+    moodTags: ['breaks', 'breakbeat', 'fast', 'spunky', 'vocal', 'euphoric', 'hands-up', 'overmono'],
+    spotifyTrackId: '21YgHDxeSRBFnVwt2nkDML',
+    spotifySearchQuery: 'Overmono Welcome to Leonida',
+    selectorNote: 'Crispy rolling breakbeats with a synth and vocal hook that locks the whole room into the same bounce.'
   },
   {
     id: 'crate-03',
@@ -238,7 +332,7 @@ export const SELECTOR_CRATE = [
     bpm: 140,
     energy: '9.7/10',
     moodTags: ['ukg', 'dnb', 'fred again', 'fast', 'blend', 'vocal', 'hype', 'benga'],
-    spotifyTrackId: '4n7jnSxVLd8QioibtTDBDq',
+    spotifyTrackId: '2h8PCZRGBv7ayMVmWidpvd',
     spotifySearchQuery: 'Fred again Baby Keem leavemealone',
     selectorNote: 'Deadly when acapella-looped over classic Croydon dubstep like Benga & Coki.'
   },
@@ -250,19 +344,19 @@ export const SELECTOR_CRATE = [
     bpm: 145,
     energy: '10/10',
     moodTags: ['desi', 'indian', 'dubstep', 'bass', 'heavy', 'moshpit', 'reload', 'fast'],
-    spotifyTrackId: '0wP9fS0J9L9gW2jK3s1b2Z',
+    spotifyTrackId: '4WygV70LzaCA8FgOcpN1w4',
     spotifySearchQuery: 'Chase Status Eastern Jam',
-    selectorNote: 'The gold standard for collision sets in Bangalore—classical Indian vocal & tabla riff into seismic sub weight.'
+    selectorNote: 'The gold standard for collision sets in Bangalore — classical Indian vocal & tabla riff into seismic sub weight.'
   },
   {
     id: 'crate-05',
-    title: 'Masakali × Woman (Amapiano Log-Drum Flip)',
-    artist: 'A.R. Rahman × Doja Cat (easymanie Edit)',
+    title: 'Masakali (A.R. Rahman × Amapiano Flip)',
+    artist: 'A.R. Rahman, Mohit Chauhan',
     genre: 'Amapiano / Desi Flip',
     bpm: 114,
     energy: '9.1/10',
     moodTags: ['amapiano', 'desi', 'bollywood', 'groovy', 'sundowner', 'bounce', 'singalong', 'spunky'],
-    spotifyTrackId: '5HCyWlXZPP0y6Gqq8TgA20',
+    spotifyTrackId: '5iyNH1Dmxif1k4Nl1gMeuh',
     spotifySearchQuery: 'Masakali AR Rahman',
     selectorNote: 'Log-drums underneath Masakali turns even the stiffest crowd into a hip-shaking choir.'
   },
@@ -274,19 +368,19 @@ export const SELECTOR_CRATE = [
     bpm: 134,
     energy: '9.4/10',
     moodTags: ['house', 'ukg', 'fast', 'joyful', 'spunky', 'rhythm', 'piano', 'upbeat'],
-    spotifyTrackId: '6u7jPi22kF8CTQ3rb9DHE7',
+    spotifyTrackId: '6YjVrP2g7gJYh3aXkgnspC',
     spotifySearchQuery: 'salute Wait For It',
-    selectorNote: 'Pure sober euphoria—sprint-tempo French-touch-meets-Manchester piano chords that never miss.'
+    selectorNote: 'Pure sober euphoria — sprint-tempo French-touch-meets-Manchester piano chords that never miss.'
   },
   {
     id: 'crate-07',
-    title: 'Skanka (VIP)',
+    title: 'Skanka',
     artist: 'Hamdi',
     genre: '140 / Percussive Bass',
     bpm: 140,
     energy: '9.9/10',
     moodTags: ['140', 'percussive', 'bass', 'dubstep', 'grime', 'basement', 'sweaty'],
-    spotifyTrackId: '5X8kkUa82670289s7zP8yT',
+    spotifyTrackId: '3M2l5Rh3qLjHzgVEWbyAbZ',
     spotifySearchQuery: 'Hamdi Skanka',
     selectorNote: 'Minimalist, swinging percussion and a bassline that physically rattles your ribcage.'
   },
@@ -298,21 +392,21 @@ export const SELECTOR_CRATE = [
     bpm: 160,
     energy: '9.8/10',
     moodTags: ['jungle', 'dnb', 'baile', 'global', 'fast', 'percussive', 'amen break', 'rhythm'],
-    spotifyTrackId: '2xLMifQCjDGFmkHkpNLD9h',
+    spotifyTrackId: '7B0gxo0jQCy5Lk93RIODAC',
     spotifySearchQuery: 'Nia Archives Baiana',
-    selectorNote: 'Brazilian vocal chop chopped over 160 BPM jungle amen breaks—pure kinetic fuel.'
+    selectorNote: 'Brazilian vocal chop over 160 BPM jungle amen breaks — pure kinetic fuel.'
   },
   {
     id: 'crate-09',
-    title: 'Smooth Operator (Club Groove Cut)',
+    title: 'Smooth Operator',
     artist: 'Sade',
     genre: 'Groove / R&B Flip',
     bpm: 124,
     energy: '8.7/10',
     moodTags: ['groovy', 'smooth', 'rnb', 'classic', 'blend', 'warm-up', 'sexy'],
-    spotifyTrackId: '1Hv1VTm8zeOeybub15mA2R',
+    spotifyTrackId: '7pLuEMFougkSHXrPBtNxTR',
     spotifySearchQuery: 'Sade Smooth Operator',
-    selectorNote: 'Dropped with a crisp house kick and hip-hop acapella on Deck 3—timeless.'
+    selectorNote: 'Dropped with a crisp house kick and hip-hop acapella on Deck 3 — timeless.'
   },
   {
     id: 'crate-10',
@@ -322,7 +416,7 @@ export const SELECTOR_CRATE = [
     bpm: 174,
     energy: '10/10',
     moodTags: ['dnb', 'drum and bass', 'massive', 'rave', 'peak-time', '174', 'anthem'],
-    spotifyTrackId: '2ZWlPOoWh0626oTaHrnl2a',
+    spotifyTrackId: '0Hn1KSDVLdtfSrXEyDRkO8',
     spotifySearchQuery: 'Chase Status Baddadan',
     selectorNote: 'For the final 20 minutes of a MassiveWeekender set when the room wants full-throttle velocity.'
   }
@@ -348,9 +442,9 @@ export function enrichVinylRecord(rawVinyl) {
   }
   const groupDefault = GIG_GROUP_DEFAULTS[rawVinyl.gigGroup] || {
     venue: 'Bangalore Club Archive // BLR',
-    date: '2026 // LIVE SESSION',
+    date: 'LIVE SESSION',
     story:
-      'Pure kinetic floor energy from the booth—load this vinyl onto the spindle and wheel forward or backward through the drop.',
+      'Load this vinyl onto the platter to play the clip and scratch it backwards or forwards.',
     tracklist: [
       { time: '00:00', artist: 'easymanie', title: `${rawVinyl.title} (Live Club Dubplate)`, bpm: rawVinyl.bpm || 134 }
     ]
@@ -358,11 +452,12 @@ export function enrichVinylRecord(rawVinyl) {
 
   return {
     ...rawVinyl,
-    title: matchedOverride?.title || rawVinyl.title,
+    meaningTitle: matchedOverride?.meaningTitle || rawVinyl.title.toLowerCase(),
+    blendSub: matchedOverride?.blendSub || rawVinyl.title,
+    title: matchedOverride?.meaningTitle || rawVinyl.title,
     venue: matchedOverride?.venue || groupDefault.venue,
     date: matchedOverride?.date || groupDefault.date,
     bpm: matchedOverride?.bpm || rawVinyl.bpm || 134,
-    vibeTag: matchedOverride?.vibeTag || rawVinyl.subtitle,
     story: matchedOverride?.story || groupDefault.story,
     tracklist: matchedOverride?.tracklist || groupDefault.tracklist
   };
