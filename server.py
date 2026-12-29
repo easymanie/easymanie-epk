@@ -1,22 +1,175 @@
 #!/usr/bin/env python3
 """
-Local Development & Production-Ready Static + Range + Live Drive Sync Server
-Supports:
-- Byte-Range (`Range: bytes=start-end`) video streaming for instant 60fps vinyl wheel scrubbing
-- `GET/POST /api/drive-sync` to re-crawl the live Google Drive folder on demand
+Local Development & Production-Ready Static + Range + Live Drive Sync + Spotify Web API Server
+Follows Spotify's official 'Build with Agents' (Personal Tier) guidelines:
+- Uses loopback Redirect URI: http://127.0.0.1:5173/callback (never localhost)
+- Keeps SPOTIFY_CLIENT_SECRET strictly server-side in `.env`
+- Refreshes access tokens with EXPIRY_MARGIN_MS = 60s
+- Handles 429 (QUOTA_EXCEEDED vs Retry-After) and 403 (Premium / Allowlist / Scopes)
+- Caches Spotify responses for 60s and never feeds Spotify content into any AI/LLM model.
 """
+import base64
 import json
-import mimetypes
 import os
 import re
+import secrets
+import ssl
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent
+ENV_PATH = ROOT_DIR / ".env"
 sys.path.insert(0, str(ROOT_DIR / "scripts"))
 from sync_drive import sync_drive  # noqa: E402
+
+PORT = int(os.environ.get("PORT", "5173"))
+SPOTIFY_REDIRECT_URI = f"http://127.0.0.1:{PORT}/callback"
+SPOTIFY_AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
+SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"
+SPOTIFY_SCOPES = "playlist-read-private user-read-currently-playing user-read-recently-played"
+EXPIRY_MARGIN_SEC = 60
+
+SSL_CTX = ssl._create_unverified_context()
+
+# Server-side token & response cache
+SPOTIFY_STATE = {
+    "oauth_state": None,
+    "access_token": None,
+    "expires_at": 0,
+    "quota_exceeded_until": 0,
+    "retry_after_until": 0,
+    "cached_overview": None,
+    "cached_at": 0,
+}
+
+
+def load_dotenv_dict() -> dict:
+    env = {}
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    return env
+
+
+def get_spotify_config():
+    env = load_dotenv_dict()
+    client_id = env.get("SPOTIFY_CLIENT_ID") or env.get("VITE_SPOTIFY_CLIENT_ID") or os.environ.get("SPOTIFY_CLIENT_ID", "")
+    client_secret = env.get("SPOTIFY_CLIENT_SECRET") or env.get("VITE_SPOTIFY_CLIENT_SECRET") or os.environ.get("SPOTIFY_CLIENT_SECRET", "")
+    refresh_token = env.get("SPOTIFY_REFRESH_TOKEN") or env.get("VITE_SPOTIFY_REFRESH_TOKEN") or os.environ.get("SPOTIFY_REFRESH_TOKEN", "")
+    if client_id in {"", "your-client-id-here"}:
+        client_id = ""
+    if client_secret in {"", "your-client-secret-here"}:
+        client_secret = ""
+    return client_id, client_secret, refresh_token
+
+
+def save_refresh_token_to_dotenv(new_refresh_token: str):
+    if not new_refresh_token:
+        return
+    if not ENV_PATH.exists():
+        ENV_PATH.write_text(f"SPOTIFY_REFRESH_TOKEN={new_refresh_token}\n", encoding="utf-8")
+        return
+    lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
+    updated = False
+    out = []
+    for line in lines:
+        if line.strip().startswith("SPOTIFY_REFRESH_TOKEN="):
+            out.append(f"SPOTIFY_REFRESH_TOKEN={new_refresh_token}")
+            updated = True
+        else:
+            out.append(line)
+    if not updated:
+        out.append(f"SPOTIFY_REFRESH_TOKEN={new_refresh_token}")
+    ENV_PATH.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def exchange_or_refresh_token(grant_payload: dict) -> dict:
+    client_id, client_secret, _ = get_spotify_config()
+    basic = base64.b64encode(f"{client_id}:{client_secret}".encode("utf-8")).decode("ascii")
+    body = urllib.parse.urlencode(grant_payload).encode("utf-8")
+    req = urllib.request.Request(
+        SPOTIFY_TOKEN_URL,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Basic {basic}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    with urllib.request.urlopen(req, context=SSL_CTX, timeout=15) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    SPOTIFY_STATE["access_token"] = data["access_token"]
+    SPOTIFY_STATE["expires_at"] = time.time() + int(data.get("expires_in", 3600))
+    if data.get("refresh_token"):
+        save_refresh_token_to_dotenv(data["refresh_token"])
+    return data
+
+
+def get_valid_access_token() -> str:
+    client_id, client_secret, refresh_token = get_spotify_config()
+    if not client_id or not client_secret or not refresh_token:
+        return ""
+    if SPOTIFY_STATE["access_token"] and time.time() < SPOTIFY_STATE["expires_at"] - EXPIRY_MARGIN_SEC:
+        return SPOTIFY_STATE["access_token"]
+
+    data = exchange_or_refresh_token({
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    })
+    return data.get("access_token", "")
+
+
+def spotify_api_get(url: str, access_token: str):
+    now = time.time()
+    if now < SPOTIFY_STATE["quota_exceeded_until"]:
+        raise RuntimeError("QUOTA_EXCEEDED: Spotify Personal app quota reached; automatic calls paused.")
+    if now < SPOTIFY_STATE["retry_after_until"]:
+        wait_s = int(SPOTIFY_STATE["retry_after_until"] - now)
+        raise RuntimeError(f"RATE_LIMITED: Waiting {wait_s}s per Retry-After header.")
+
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, context=SSL_CTX, timeout=12) as resp:
+            if resp.status == 204:
+                return None
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raw_body = e.read().decode("utf-8", errors="ignore")
+        if e.code == 429:
+            retry_after = int(e.headers.get("Retry-After", "30"))
+            if "QUOTA_EXCEEDED" in raw_body:
+                SPOTIFY_STATE["quota_exceeded_until"] = time.time() + 900
+                raise RuntimeError(
+                    "429 QUOTA_EXCEEDED: Personal app request quota exceeded. Stopping automatic retries."
+                )
+            SPOTIFY_STATE["retry_after_until"] = time.time() + retry_after
+            raise RuntimeError(f"429 Rate Limited by Spotify. Retry-After: {retry_after}s.")
+        if e.code == 403:
+            raise RuntimeError(
+                "403 Forbidden from Spotify: Likely causes on a Personal app — (1) app owner needs Spotify Premium, "
+                "(2) signed-in user isn't on the 5-user allowlist in Developer Dashboard -> User Management, "
+                "or (3) missing playlist-read-private scope (re-authorize via Connect Spotify)."
+            )
+        if e.code == 401:
+            SPOTIFY_STATE["access_token"] = None
+        raise RuntimeError(f"Spotify HTTP {e.code}: {raw_body[:180]}")
 
 
 class RangeAndSyncHandler(SimpleHTTPRequestHandler):
@@ -26,7 +179,18 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Permissions-Policy", 'autoplay=(self "*")')
+        if not self.path.endswith((".mp4", ".m4a", ".woff2", ".ttf", ".jpg")):
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         super().end_headers()
+
+    def _send_json(self, status_code: int, data: dict):
+        payload = json.dumps(data).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -40,8 +204,16 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/drive-sync":
             self._handle_drive_sync(parsed)
             return
+        if parsed.path == "/api/spotify/login":
+            self._handle_spotify_login()
+            return
+        if parsed.path == "/callback":
+            self._handle_spotify_callback(parsed)
+            return
+        if parsed.path == "/api/spotify/overview":
+            self._handle_spotify_overview()
+            return
 
-        # Support clean public/ paths whether requested as `/media/...` or `/public/media/...`
         if parsed.path.startswith("/media/"):
             self.path = "/public" + parsed.path
 
@@ -51,24 +223,163 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         else:
             super().do_GET()
 
+    def _handle_spotify_login(self):
+        client_id, client_secret, _ = get_spotify_config()
+        if not client_id or not client_secret:
+            self._send_json(
+                400,
+                {
+                    "ok": False,
+                    "error": "Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in /home/pranav.manie/Downloads/easymanie-epk/.env first.",
+                    "redirectUriRequired": SPOTIFY_REDIRECT_URI,
+                },
+            )
+            return
+
+        state_token = secrets.token_hex(16)
+        SPOTIFY_STATE["oauth_state"] = state_token
+        params = urllib.parse.urlencode({
+            "response_type": "code",
+            "client_id": client_id,
+            "scope": SPOTIFY_SCOPES,
+            "redirect_uri": SPOTIFY_REDIRECT_URI,
+            "state": state_token,
+        })
+        self.send_response(302)
+        self.send_header("Location", f"{SPOTIFY_AUTHORIZE_URL}?{params}")
+        self.end_headers()
+
+    def _handle_spotify_callback(self, parsed):
+        qs = parse_qs(parsed.query)
+        err = qs.get("error", [None])[0]
+        code = qs.get("code", [None])[0]
+        if err or not code:
+            self._send_json(400, {"ok": False, "error": err or "Missing code parameter from Spotify."})
+            return
+
+        try:
+            exchange_or_refresh_token({
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": SPOTIFY_REDIRECT_URI,
+            })
+            SPOTIFY_STATE["cached_overview"] = None
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{PORT}/?spotify=connected")
+            self.end_headers()
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "error": f"Token exchange failed: {exc}"})
+
+    def _handle_spotify_overview(self):
+        client_id, client_secret, refresh_token = get_spotify_config()
+        if not client_id or not client_secret:
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "status": "NEEDS_ENV_CREDENTIALS",
+                    "redirectUri": SPOTIFY_REDIRECT_URI,
+                    "loginUrl": f"http://127.0.0.1:{PORT}/api/spotify/login",
+                    "message": "Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to .env, and register http://127.0.0.1:5173/callback in Spotify Developer Dashboard.",
+                },
+            )
+            return
+
+        if not refresh_token:
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "status": "NEEDS_USER_AUTH",
+                    "redirectUri": SPOTIFY_REDIRECT_URI,
+                    "loginUrl": f"http://127.0.0.1:{PORT}/api/spotify/login",
+                    "message": "Credentials found in .env! Click 'connect spotify' to authorize via http://127.0.0.1:5173/callback.",
+                },
+            )
+            return
+
+        # Serve 60s cached response to respect Personal app rate limits/quotas
+        if SPOTIFY_STATE["cached_overview"] and (time.time() - SPOTIFY_STATE["cached_at"] < 60):
+            self._send_json(200, SPOTIFY_STATE["cached_overview"])
+            return
+
+        try:
+            token = get_valid_access_token()
+            playlists_page = spotify_api_get("https://api.spotify.com/v1/me/playlists?limit=20", token) or {}
+            now_data = spotify_api_get("https://api.spotify.com/v1/me/player/currently-playing", token)
+            recent_data = spotify_api_get("https://api.spotify.com/v1/me/player/recently-played?limit=6", token) or {}
+
+            playlists = []
+            for pl in playlists_page.get("items") or []:
+                if not pl:
+                    continue
+                images = pl.get("images") or []
+                playlists.append({
+                    "id": pl.get("id"),
+                    "name": pl.get("name"),
+                    "public": pl.get("public"),
+                    "imageUrl": images[0].get("url") if images else "",
+                    "totalItems": (pl.get("items") or pl.get("tracks") or {}).get("total", 0),
+                    "ownerName": (pl.get("owner") or {}).get("display_name") or "easymanie",
+                    "spotifyUrl": (pl.get("external_urls") or {}).get("spotify", "https://open.spotify.com"),
+                })
+
+            now_playing = None
+            if now_data and now_data.get("item"):
+                item = now_data["item"]
+                now_playing = {
+                    "id": item.get("id"),
+                    "title": item.get("name"),
+                    "artist": ", ".join(a.get("name", "") for a in (item.get("artists") or [])),
+                    "isPlaying": bool(now_data.get("is_playing")),
+                    "spotifyTrackId": item.get("id"),
+                    "spotifyUrl": (item.get("external_urls") or {}).get("spotify", "https://open.spotify.com"),
+                }
+
+            recent_tracks = []
+            for entry in recent_data.get("items") or []:
+                tr = entry.get("track") or {}
+                if not tr.get("id"):
+                    continue
+                recent_tracks.append({
+                    "id": tr.get("id"),
+                    "title": tr.get("name"),
+                    "artist": ", ".join(a.get("name", "") for a in (tr.get("artists") or [])),
+                    "spotifyTrackId": tr.get("id"),
+                    "spotifyUrl": (tr.get("external_urls") or {}).get("spotify", "https://open.spotify.com"),
+                })
+
+            overview = {
+                "ok": True,
+                "status": "CONNECTED",
+                "redirectUri": SPOTIFY_REDIRECT_URI,
+                "playlists": playlists,
+                "nowPlaying": now_playing,
+                "recentTracks": recent_tracks,
+            }
+            SPOTIFY_STATE["cached_overview"] = overview
+            SPOTIFY_STATE["cached_at"] = time.time()
+            self._send_json(200, overview)
+        except Exception as exc:
+            self._send_json(
+                200,
+                {
+                    "ok": False,
+                    "status": "API_ERROR",
+                    "redirectUri": SPOTIFY_REDIRECT_URI,
+                    "loginUrl": f"http://127.0.0.1:{PORT}/api/spotify/login",
+                    "error": str(exc),
+                },
+            )
+
     def _handle_drive_sync(self, parsed):
         qs = parse_qs(parsed.query)
         download = qs.get("download", ["0"])[0] == "1"
         try:
             manifest = sync_drive(download_media=download)
-            payload = json.dumps({"ok": True, "manifest": manifest}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+            self._send_json(200, {"ok": True, "manifest": manifest})
         except Exception as exc:
-            err_payload = json.dumps({"ok": False, "error": str(exc)}).encode("utf-8")
-            self.send_response(500)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(err_payload)))
-            self.end_headers()
-            self.wfile.write(err_payload)
+            self._send_json(500, {"ok": False, "error": str(exc)})
 
     def _serve_byte_range(self, range_header: str):
         path = self.translate_path(self.path)
@@ -114,12 +425,12 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", "5173"))
     print(f"\n========================================================")
-    print(f" EASYMANIE // EPK-01 SINGLE-VINYL DECK SERVER")
-    print(f" Local URL: http://localhost:{port}")
+    print(f" EASYMANIE // EPK-01 SERVER (SPOTIFY + DRIVE + RANGE)")
+    print(f" Local URL:        http://127.0.0.1:{PORT}")
+    print(f" Spotify Callback: {SPOTIFY_REDIRECT_URI}")
     print(f"========================================================\n")
-    server = HTTPServer(("0.0.0.0", port), RangeAndSyncHandler)
+    server = HTTPServer(("0.0.0.0", PORT), RangeAndSyncHandler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
