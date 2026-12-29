@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+.DS_Store
+public/media/videos/*.mp4
+public/media/photos/*.jpg
+public/media/photos/*.webp
+!public/media/.gitkeep
