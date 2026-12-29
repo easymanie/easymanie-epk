@@ -17,6 +17,7 @@ import {
   enrichVinylRecord
 } from './data/epkOverrides.js';
 import { VinylTurntableDeck } from './components/VinylTurntableDeck.js';
+import { renderPlaylistClubMixer, mixerEngine } from './components/PlaylistClubMixer.js';
 import { soundEngine } from './audio/clickSoundEngine.js';
 import { getSpotifyTelemetry } from './services/spotify.js';
 import { askTheSelector } from './services/selectorAi.js';
@@ -57,6 +58,7 @@ const state = {
   setIndex: 0,
 
   // 04: my playlists
+  playlistViewTab: 'library', // 'library' (Primary default) | 'mixer' (Secondary 2-Deck Club Console)
   spotifyData: null,
   spotifyEmbedType: 'playlist', // 'playlist' | 'track'
   activeSpotifyPlaylistId: null,
@@ -1236,7 +1238,51 @@ async function renderPlaylistsInner(container) {
     ? `https://open.spotify.com/embed/playlist/${activePlaylistId}?utm_source=generator&theme=0`
     : `https://open.spotify.com/embed/track/${activeTrack.spotifyTrackId || activeTrack.id}?utm_source=generator&theme=0`;
 
+  const isMixerTab = state.playlistViewTab === 'mixer';
+
   container.innerHTML = `
+    <div class="playlist-mode-tabs">
+      <button
+        class="playlist-mode-tab ${!isMixerTab ? 'active' : ''}"
+        data-pl-tab="library"
+        type="button"
+      >
+        <span>01 // spotify library & selector</span>
+        <span style="font-size:0.7rem;opacity:0.75">primary view</span>
+      </button>
+      <button
+        class="playlist-mode-tab ${isMixerTab ? 'active' : ''}"
+        data-pl-tab="mixer"
+        type="button"
+      >
+        <span>02 // club mixer console (mix my playlists)</span>
+        <span style="font-size:0.7rem;opacity:0.75">2-deck web audio ↗</span>
+      </button>
+    </div>
+    <div id="playlist-tab-body"></div>
+  `;
+
+  container.querySelectorAll('[data-pl-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const nextTab = tabBtn.dataset.plTab;
+      if (state.playlistViewTab === nextTab) return;
+      soundEngine.playCuePadClick(740);
+      state.playlistViewTab = nextTab;
+      renderPlaylistsInner(container);
+    });
+  });
+
+  const tabBody = container.querySelector('#playlist-tab-body');
+  if (isMixerTab) {
+    renderPlaylistClubMixer(tabBody, {
+      playlists: publicPlaylists,
+      fallbackTracks: tracksToList,
+      onAudioStart: () => duckThemeForClipVideo(true)
+    });
+    return;
+  }
+
+  tabBody.innerHTML = `
     <div class="playlists-grid">
       <div class="playlist-col">
         <div class="tracklist-heading" style="display:flex;justify-content:space-between;align-items:center">
@@ -1353,9 +1399,15 @@ async function renderPlaylistsInner(container) {
             <p style="font-size:0.84rem;line-height:1.55;color:var(--fg-muted)">
               ${rec.pitch}
             </p>
-            <div style="margin-top:4px">
+            <div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">
               <button class="text-link-btn active" id="btn-load-rec-track" type="button">
                 load in player ›
+              </button>
+              <button class="text-link-btn" id="btn-send-rec-deck-a" type="button">
+                send to mixer deck A ↗
+              </button>
+              <button class="text-link-btn" id="btn-send-rec-deck-b" type="button">
+                send to mixer deck B ↗
               </button>
             </div>
           </div>
@@ -1418,6 +1470,24 @@ async function renderPlaylistsInner(container) {
     if (state.recommendation?.track) {
       state.spotifyEmbedType = 'track';
       state.activeSpotifyTrack = state.recommendation.track;
+      renderPlaylistsInner(container);
+    }
+  });
+
+  container.querySelector('#btn-send-rec-deck-a')?.addEventListener('click', () => {
+    if (state.recommendation?.track) {
+      soundEngine.playVinylLoad(true);
+      mixerEngine.loadTrackToDeck('A', state.recommendation.track, true);
+      state.playlistViewTab = 'mixer';
+      renderPlaylistsInner(container);
+    }
+  });
+
+  container.querySelector('#btn-send-rec-deck-b')?.addEventListener('click', () => {
+    if (state.recommendation?.track) {
+      soundEngine.playVinylLoad(true);
+      mixerEngine.loadTrackToDeck('B', state.recommendation.track, true);
+      state.playlistViewTab = 'mixer';
       renderPlaylistsInner(container);
     }
   });
