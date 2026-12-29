@@ -5,10 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>easymanie</title>
     <meta name="description" content="easymanie — Bangalore DJ & Selector. Fast-paced, spunky, given to the rhythm." />
-    <link rel="stylesheet" href="./src/styles/hardware.css" />
+    <link rel="stylesheet" href="./src/styles/hardware.css?v=8" />
   </head>
   <body>
+    <!-- Official YouTube / YouTube Music Player Mount (Overmono — Welcome to Leonida, videoId: DYLKqWacTy0, start=0) -->
+    <div id="yt-theme-mount" style="position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;bottom:0;left:0;z-index:-1"></div>
+    <!-- Instant 0:00 Audio Stream (Starts at 0:00.00 immediately while YouTube IFrame initializes) -->
+    <audio
+      id="theme-audio"
+      src="./public/media/welcome-to-leonida.m4a?v=8"
+      autoplay
+      loop
+      preload="auto"
+    ></audio>
     <div id="app"></div>
-    <script type="module" src="./src/main.js"></script>
+    <script src="https://www.youtube.com/iframe_api" async></script>
+    <script type="module" src="./src/main.js?v=8"></script>
   </body>
 </html>
