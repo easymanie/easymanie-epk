@@ -1,16 +1,16 @@
 /**
- * Big Clockwise-Numbered iPod Click-Wheel (Apple Chicago Font)
+ * Slow 3-Stage Morphing iPod Click-Wheel ↔ 12" Vinyl Turntable Player (Apple Chicago Font)
  *
- * Exact Halfway Quadrant Physics:
- *   - 01 ("about me")     =   0° (Top / 12 o'clock)
- *   - 02 ("my clips")     =  90° (Right / 3 o'clock)
- *   - 03 ("my sets")      = 180° (Bottom / 6 o'clock)
- *   - 04 ("my playlists") = 270° (Left / 9 o'clock)
- *
- * Halfway boundaries sit at exactly 45°, 135°, 225°, and 315°:
- *   Moving from 01 (0°) toward 02 (90°) stays on 01 up to 45° and ONLY switches
- *   to 02 once the wheel passes 45° (beyond halfway).
- *   When released, a smooth magnetic detent gently settles the wheel onto the active 90° mark.
+ * When entering Section 02 (`my clips`), runs a slow, deliberate 3-beat sequence:
+ *   - Beat 1 (`morphStage = 1`, 0ms -> 950ms):
+ *       Stays dead-center at full 440px size.
+ *       01–04 numbers and halfway ticks slowly dissolve; 12" vinyl grooves, sheen & spindle appear.
+ *   - Beat 2 (`morphStage = 2`, 950ms -> 1750ms):
+ *       Stays dead-center at full 440px size.
+ *       The Cue / Tonearm assembly and turntable plinth slowly materialize beside the vinyl.
+ *   - Beat 3 (`morphStage = 3`, 1750ms -> 2800ms):
+ *       Smoothly shrinks from 440px -> 336px and glides to the left side while the Clips section
+ *       smoothly expands in on the right.
  */
 import { soundEngine } from '../audio/clickSoundEngine.js';
 
@@ -21,7 +21,10 @@ export class VinylTurntableDeck {
     initialIndex = 0,
     onQuadrantChange,
     onNumberSelect,
-    onCenterPress
+    onCenterPress,
+    onCrateFlip,
+    onVinylScratch,
+    onVinylScratchEnd
   }) {
     this.container = container;
     this.items = items || [
@@ -33,71 +36,108 @@ export class VinylTurntableDeck {
     this.onQuadrantChange = onQuadrantChange;
     this.onNumberSelect = onNumberSelect;
     this.onCenterPress = onCenterPress;
+    this.onCrateFlip = onCrateFlip;
+    this.onVinylScratch = onVinylScratch;
+    this.onVinylScratchEnd = onVinylScratchEnd;
 
+    this.mode = 'wheel'; // 'wheel' | 'turntable'
+    this.morphStage = 0; // 0 = wheel, 1 = vinyl disc (440px), 2 = cue/tonearm (440px), 3 = docked (336px)
     this.activeIndex = initialIndex;
-    this.angle = initialIndex * 90; // degrees (0 = top, 90 = right, 180 = bottom, 270 = left)
+    this.angle = initialIndex * 90;
     this.isWheeling = false;
     this.prevDragAngle = null;
     this.lastInteractionTime = 0;
+    this.crateNotchAccum = 0;
+
+    // Turntable state
+    this.isVinylLoaded = false;
+    this.isPlaying = false;
+    this.activeVinyl = null;
+    this.lastFrameTime = performance.now();
     this.rafId = null;
 
     this.render();
     this.bindEvents();
     this.updateUI(false);
-    this.startDetentLoop();
+    this.startLoop();
   }
 
   render() {
     const positions = ['pos-top', 'pos-right', 'pos-bottom', 'pos-left'];
 
     this.container.innerHTML = `
-      <div class="wheel-column">
-        <div class="click-wheel-outer" id="click-wheel-outer" title="Rotate past halfway between numbers to switch">
-          <!-- Subtle halfway boundary ticks at 45°, 135°, 225°, 315° -->
-          <div class="wheel-halfway-ticks">
-            <span class="halfway-tick t1"></span>
-            <span class="halfway-tick t2"></span>
-            <span class="halfway-tick t3"></span>
-            <span class="halfway-tick t4"></span>
+      <div class="wheel-column" id="wheel-column">
+        <div class="turntable-deck-chassis" id="turntable-deck-chassis">
+          <!-- Minimalist Pivoting Cue / Tonearm (Appears in Beat 2) -->
+          <div class="turntable-tonearm" id="turntable-tonearm">
+            <div class="tonearm-base"></div>
+            <div class="tonearm-rod"></div>
+            <div class="tonearm-headshell"></div>
           </div>
 
-          <div class="wheel-rotation-disc" id="wheel-rotation-disc">
-            <div class="wheel-position-notch"></div>
-          </div>
+          <div class="click-wheel-outer" id="click-wheel-outer" title="Drag in a circle or two-finger scroll">
+            <!-- Outer Strobe Rim (Appears in Beat 1) -->
+            <div class="turntable-strobe-rim"></div>
 
-          ${this.items
-            .map(
-              (item, idx) => `
-            <button
-              class="wheel-num-btn ${positions[idx]} ${idx === this.activeIndex ? 'active' : ''}"
-              data-wheel-idx="${idx}"
-              type="button"
-              title="${item.index} — ${item.label}"
-            >
-              ${item.index}
-            </button>
-          `
-            )
-            .join('')}
-
-          <button class="wheel-center-btn" id="wheel-center-btn" type="button">
-            <div class="center-label-group" id="center-label-group">
-              <span class="center-index-kicker" id="wheel-center-kicker">01</span>
-              <span class="center-main-label" id="wheel-center-main">about me</span>
-              <span class="center-sub-label" id="wheel-center-sub">click to enter</span>
+            <!-- Concentric 12" Vinyl Grooves & Sheen (Appears in Beat 1) -->
+            <div class="wheel-vinyl-grooves" id="wheel-vinyl-grooves">
+              <div class="vinyl-light-sheen"></div>
             </div>
-          </button>
+
+            <!-- Halfway Quadrant Boundary Ticks at 45°, 135°, 225°, 315° -->
+            <div class="wheel-halfway-ticks">
+              <span class="halfway-tick t1"></span>
+              <span class="halfway-tick t2"></span>
+              <span class="halfway-tick t3"></span>
+              <span class="halfway-tick t4"></span>
+            </div>
+
+            <!-- Rotating Disc & Position Notch -->
+            <div class="wheel-rotation-disc" id="wheel-rotation-disc">
+              <div class="wheel-position-notch"></div>
+            </div>
+
+            <!-- 01, 02, 03, 04 Clockwise Numbers -->
+            ${this.items
+              .map(
+                (item, idx) => `
+              <button
+                class="wheel-num-btn ${positions[idx]} ${idx === this.activeIndex ? 'active' : ''}"
+                data-wheel-idx="${idx}"
+                type="button"
+                title="${item.index} — ${item.label}"
+              >
+                ${item.index}
+              </button>
+            `
+              )
+              .join('')}
+
+            <!-- Center Circle -->
+            <button class="wheel-center-btn" id="wheel-center-btn" type="button">
+              <span class="turntable-spindle-pin"></span>
+              <div class="center-label-group" id="center-label-group">
+                <span class="center-index-kicker" id="wheel-center-kicker">01</span>
+                <span class="center-main-label" id="wheel-center-main">about me</span>
+                <span class="center-sub-label" id="wheel-center-sub">click to enter</span>
+              </div>
+            </button>
+          </div>
         </div>
         <div class="wheel-caption" id="wheel-caption">rotate wheel • click center to enter</div>
       </div>
     `;
 
+    this.chassisEl = this.container.querySelector('#turntable-deck-chassis');
+    this.tonearmEl = this.container.querySelector('#turntable-tonearm');
     this.wheelEl = this.container.querySelector('#click-wheel-outer');
     this.rotatorEl = this.container.querySelector('#wheel-rotation-disc');
+    this.groovesEl = this.container.querySelector('#wheel-vinyl-grooves');
     this.labelGroupEl = this.container.querySelector('#center-label-group');
     this.centerKickerEl = this.container.querySelector('#wheel-center-kicker');
     this.centerMainEl = this.container.querySelector('#wheel-center-main');
     this.centerSubEl = this.container.querySelector('#wheel-center-sub');
+    this.captionEl = this.container.querySelector('#wheel-caption');
     this.numBtns = Array.from(this.container.querySelectorAll('.wheel-num-btn'));
   }
 
@@ -119,6 +159,7 @@ export class VinylTurntableDeck {
     this.numBtns.forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this.mode !== 'wheel') return;
         const idx = parseInt(btn.dataset.wheelIdx, 10);
         soundEngine.playCuePadClick(780);
         if (this.activeIndex === idx) {
@@ -137,11 +178,13 @@ export class VinylTurntableDeck {
     });
 
     const onPointerDown = (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('.wheel-num-btn')) return;
+      if (this.mode === 'wheel' && e.target.closest('#wheel-center-btn')) return;
       this.isWheeling = true;
       this.lastInteractionTime = performance.now();
       this.wheelEl.classList.add('is-wheeling');
       this.prevDragAngle = this.getPointerAngle(e.clientX, e.clientY);
+      this.crateNotchAccum = 0;
       if (this.wheelEl.setPointerCapture && e.pointerId !== undefined) {
         try {
           this.wheelEl.setPointerCapture(e.pointerId);
@@ -166,6 +209,9 @@ export class VinylTurntableDeck {
       this.prevDragAngle = null;
       this.lastInteractionTime = performance.now();
       this.wheelEl.classList.remove('is-wheeling');
+      if (this.mode === 'turntable' && this.isVinylLoaded) {
+        this.onVinylScratchEnd?.();
+      }
     };
 
     this.wheelEl.addEventListener('pointerdown', onPointerDown);
@@ -178,33 +224,107 @@ export class VinylTurntableDeck {
         e.preventDefault();
         this.lastInteractionTime = performance.now();
         const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        const deltaDeg = Math.max(-24, Math.min(24, raw * 0.42));
+        const deltaDeg = Math.max(-28, Math.min(28, raw * 0.42));
         this.applyAngleDelta(deltaDeg);
       },
       { passive: false }
     );
   }
 
-  /**
-   * Adds `deltaDeg` to the wheel angle and checks if the angle has crossed
-   * the exact halfway threshold (45°, 135°, 225°, 315°) between two numbers!
-   */
   applyAngleDelta(deltaDeg) {
     if (Math.abs(deltaDeg) < 0.02) return;
     this.angle = ((this.angle + deltaDeg) % 360 + 360) % 360;
-    this.renderRotationNotch();
+    this.renderRotationTransform();
 
-    // Exact halfway boundaries:
-    //   [315° .. 45°)  -> 0 ("about me" at 0°)
-    //   [45°  .. 135°) -> 1 ("my clips" at 90°)
-    //   [135° .. 225°) -> 2 ("my sets" at 180°)
-    //   [225° .. 315°) -> 3 ("my playlists" at 270°)
-    const nextIndex = Math.floor(((this.angle + 45) % 360) / 90);
-    if (nextIndex !== this.activeIndex) {
-      this.activeIndex = nextIndex;
-      soundEngine.playWheelTick(1.4);
-      this.updateUI(true);
-      this.onQuadrantChange?.(this.activeIndex);
+    if (this.mode === 'wheel') {
+      const nextIndex = Math.floor(((this.angle + 45) % 360) / 90);
+      if (nextIndex !== this.activeIndex) {
+        this.activeIndex = nextIndex;
+        soundEngine.playWheelTick(1.4);
+        this.updateUI(true);
+        this.onQuadrantChange?.(this.activeIndex);
+      }
+    } else {
+      if (this.isVinylLoaded) {
+        const secondsDelta = (deltaDeg / 360) * 5.2;
+        soundEngine.playVinylScrubGrain(deltaDeg);
+        this.onVinylScratch?.(secondsDelta, deltaDeg);
+        this.captionEl.textContent = deltaDeg >= 0 ? 'scratching fwd ››' : '‹‹ scratching back';
+      } else {
+        this.crateNotchAccum += deltaDeg;
+        const STEP = 18;
+        while (Math.abs(this.crateNotchAccum) >= STEP) {
+          const dir = this.crateNotchAccum > 0 ? 1 : -1;
+          this.crateNotchAccum -= dir * STEP;
+          soundEngine.playWheelTick(1.2);
+          this.onCrateFlip?.(dir);
+        }
+      }
+    }
+  }
+
+  /**
+   * Sets the visual morph stage (0, 1, 2, or 3) so the transition from Click-Wheel
+   * to Vinyl Player happens slowly and sequentially while centered before shrinking to the side!
+   */
+  setMorphStage(stage, { activeVinyl = null, isVinylLoaded = false, isPlaying = false } = {}) {
+    const prevLoaded = this.isVinylLoaded;
+    this.morphStage = stage;
+    this.mode = stage === 0 ? 'wheel' : 'turntable';
+    if (activeVinyl !== null) this.activeVinyl = activeVinyl;
+    this.isVinylLoaded = Boolean(isVinylLoaded);
+    this.isPlaying = Boolean(isPlaying);
+
+    if (stage >= 2 && prevLoaded !== this.isVinylLoaded) {
+      soundEngine.playVinylLoad(this.isVinylLoaded);
+    }
+
+    // Stage 1+: Vinyl grooves, strobe rim & spindle appear at full 440px size
+    this.wheelEl.classList.toggle('morph-stage-1-vinyl', stage >= 1);
+    // Stage 2+: Cue / Tonearm & plinth appear at full 440px size
+    this.chassisEl.classList.toggle('morph-stage-2-cue', stage >= 2);
+    // Stage 3: Shrinks to 336px as it docks on the left
+    this.wheelEl.classList.toggle('morph-stage-3-dock', stage >= 3);
+    this.chassisEl.classList.toggle('morph-stage-3-dock', stage >= 3);
+
+    this.wheelEl.classList.toggle('vinyl-loaded', stage >= 2 && this.isVinylLoaded);
+    this.tonearmEl.classList.toggle('tonearm-engaged', stage >= 2 && this.isVinylLoaded);
+
+    if (stage === 0) {
+      this.angle = this.activeIndex * 90;
+      this.renderRotationTransform();
+      this.updateUI(false);
+      this.captionEl.textContent = 'rotate wheel • click center to enter';
+    } else if (stage === 1) {
+      this.centerKickerEl.textContent = '02 / my clips';
+      this.centerMainEl.textContent = 'vinyl deck';
+      this.centerSubEl.textContent = 'initializing platter...';
+      this.captionEl.textContent = 'transforming click-wheel into 12" vinyl platter...';
+    } else if (stage === 2) {
+      this.centerKickerEl.textContent = 'cue ready';
+      this.centerMainEl.textContent = 'tonearm set';
+      this.centerSubEl.textContent = 'opening crate...';
+      this.captionEl.textContent = 'engaging cue assembly...';
+    } else {
+      this.updateTurntableLabel();
+    }
+  }
+
+  updateTurntableLabel() {
+    if (!this.centerMainEl) return;
+    const v = this.activeVinyl;
+    if (!v) return;
+
+    if (this.isVinylLoaded) {
+      this.centerKickerEl.textContent = `${v.catalogNo} • ${v.bpm} BPM`;
+      this.centerMainEl.textContent = this.isPlaying ? 'playing' : 'paused';
+      this.centerSubEl.textContent = 'spin platter to scratch';
+      this.captionEl.textContent = 'grab & rotate vinyl to scratch backwards / forwards';
+    } else {
+      this.centerKickerEl.textContent = `${v.catalogNo} • in crate`;
+      this.centerMainEl.textContent = 'load vinyl';
+      this.centerSubEl.textContent = 'drop onto platter';
+      this.captionEl.textContent = 'spin platter to flip crate • click center to load';
     }
   }
 
@@ -212,13 +332,15 @@ export class VinylTurntableDeck {
     const changed = idx !== this.activeIndex;
     this.activeIndex = idx;
     this.angle = idx * 90;
-    this.renderRotationNotch();
+    this.renderRotationTransform();
     this.updateUI(changed);
   }
 
-  renderRotationNotch() {
-    if (this.rotatorEl) {
-      this.rotatorEl.style.transform = `rotate(${this.angle.toFixed(2)}deg)`;
+  renderRotationTransform() {
+    const rot = `rotate(${this.angle.toFixed(2)}deg)`;
+    if (this.rotatorEl) this.rotatorEl.style.transform = rot;
+    if (this.groovesEl && this.mode === 'turntable') {
+      this.groovesEl.style.transform = rot;
     }
   }
 
@@ -227,12 +349,17 @@ export class VinylTurntableDeck {
       btn.classList.toggle('active', idx === this.activeIndex);
     });
 
+    if (this.mode !== 'wheel') {
+      if (this.morphStage >= 3) this.updateTurntableLabel();
+      return;
+    }
+
     const item = this.items[this.activeIndex] || this.items[0];
 
     if (animateText && this.labelGroupEl) {
       this.labelGroupEl.classList.add('switching');
       setTimeout(() => {
-        if (!this.centerMainEl) return;
+        if (!this.centerMainEl || this.mode !== 'wheel') return;
         this.centerKickerEl.textContent = item.index;
         this.centerMainEl.textContent = item.label;
         this.centerSubEl.textContent = 'click to enter';
@@ -245,23 +372,34 @@ export class VinylTurntableDeck {
     }
   }
 
-  /**
-   * Gentle magnetic detent: when the user releases the wheel (or pauses scrolling for >220ms),
-   * smoothly settles the notch toward the active quadrant's exact 90° position (0°, 90°, 180°, 270°).
-   */
-  startDetentLoop() {
+  startLoop() {
     const tick = (now) => {
-      if (!this.isWheeling && now - this.lastInteractionTime > 220) {
-        const targetAngle = this.activeIndex * 90;
-        const diff = this.shortestAngleDelta(targetAngle - this.angle);
-        if (Math.abs(diff) > 0.15) {
-          this.angle = ((this.angle + diff * 0.16) % 360 + 360) % 360;
-          this.renderRotationNotch();
-        } else if (Math.abs(diff) > 0.001) {
-          this.angle = targetAngle;
-          this.renderRotationNotch();
+      const dt = (now - this.lastFrameTime) / 1000;
+      this.lastFrameTime = now;
+
+      if (this.mode === 'wheel') {
+        if (!this.isWheeling && now - this.lastInteractionTime > 220) {
+          const targetAngle = this.activeIndex * 90;
+          const diff = this.shortestAngleDelta(targetAngle - this.angle);
+          if (Math.abs(diff) > 0.15) {
+            this.angle = ((this.angle + diff * 0.16) % 360 + 360) % 360;
+            this.renderRotationTransform();
+          } else if (Math.abs(diff) > 0.001) {
+            this.angle = targetAngle;
+            this.renderRotationTransform();
+          }
+        }
+      } else if (this.mode === 'turntable') {
+        // Gentle slow rotation during morph stages 1 & 2, or 33⅓ RPM when vinyl is playing
+        if (this.morphStage === 1 || this.morphStage === 2) {
+          this.angle = (this.angle + dt * 45) % 360;
+          this.renderRotationTransform();
+        } else if (this.isVinylLoaded && this.isPlaying && !this.isWheeling) {
+          this.angle = (this.angle + dt * 200) % 360;
+          this.renderRotationTransform();
         }
       }
+
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
