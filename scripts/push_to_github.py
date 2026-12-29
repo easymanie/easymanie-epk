@@ -65,8 +65,14 @@ def collect_files():
             continue
         if rel.name in {".env", ".env.local", ".DS_Store"}:
             continue
-        # Skip cached media binaries in public/media/videos and public/media/photos
-        if len(rel.parts) >= 2 and rel.parts[0] == "public" and rel.parts[1] == "media" and rel.name != ".gitkeep":
+        # Skip cached media binaries in public/media/videos and public/media/photos,
+        # but include public/media/welcome-to-leonida.m4a and .gitkeep
+        if (
+            len(rel.parts) >= 2
+            and rel.parts[0] == "public"
+            and rel.parts[1] == "media"
+            and rel.name not in {".gitkeep", "welcome-to-leonida.m4a"}
+        ):
             continue
         if path.suffix.lower() in SKIP_EXTENSIONS:
             continue
