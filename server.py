@@ -46,6 +46,7 @@ SPOTIFY_STATE = {
     "retry_after_until": 0,
     "cached_overview": None,
     "cached_at": 0,
+    "playlist_tracks_cache": {},
 }
 
 
@@ -213,6 +214,12 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/spotify/overview":
             self._handle_spotify_overview()
             return
+        if parsed.path == "/api/spotify/playlist-tracks":
+            self._handle_spotify_playlist_tracks(parsed)
+            return
+        if parsed.path == "/api/mixer/stream":
+            self._handle_mixer_stream(parsed)
+            return
 
         if parsed.path.startswith("/media/"):
             self.path = "/public" + parsed.path
@@ -371,6 +378,114 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
                     "error": str(exc),
                 },
             )
+
+    def _handle_spotify_playlist_tracks(self, parsed):
+        qs = parse_qs(parsed.query)
+        pl_id = (qs.get("id", [""])[0] or "").strip()
+        if not pl_id:
+            self._send_json(400, {"ok": False, "error": "Missing playlist id"})
+            return
+
+        cache_entry = SPOTIFY_STATE["playlist_tracks_cache"].get(pl_id)
+        if cache_entry and (time.time() - cache_entry["at"] < 300):
+            self._send_json(200, cache_entry["payload"])
+            return
+
+        try:
+            token = get_valid_access_token()
+            if not token:
+                self._send_json(200, {"ok": False, "tracks": [], "error": "Spotify token not configured"})
+                return
+
+            try:
+                data = spotify_api_get(f"https://api.spotify.com/v1/playlists/{pl_id}/items?limit=40", token) or {}
+            except Exception:
+                data = spotify_api_get(f"https://api.spotify.com/v1/playlists/{pl_id}/tracks?limit=40", token) or {}
+
+            tracks = []
+            for row in data.get("items") or []:
+                if not row:
+                    continue
+                tr = row.get("item") or row.get("track") or {}
+                tid = tr.get("id")
+                title = tr.get("name")
+                if not tid or not title:
+                    continue
+                artists = ", ".join(a.get("name", "") for a in (tr.get("artists") or []) if a.get("name"))
+                dur_ms = int(tr.get("duration_ms") or 180000)
+                tracks.append({
+                    "id": tid,
+                    "title": title,
+                    "artist": artists or "Unknown Artist",
+                    "durationMs": dur_ms,
+                    "previewUrl": tr.get("preview_url") or "",
+                    "spotifyUrl": (tr.get("external_urls") or {}).get("spotify", f"https://open.spotify.com/track/{tid}"),
+                })
+
+            payload = {"ok": True, "playlistId": pl_id, "tracks": tracks}
+            SPOTIFY_STATE["playlist_tracks_cache"][pl_id] = {"at": time.time(), "payload": payload}
+            self._send_json(200, payload)
+        except Exception as exc:
+            self._send_json(200, {"ok": False, "playlistId": pl_id, "tracks": [], "error": str(exc)})
+
+    def _handle_mixer_stream(self, parsed):
+        qs = parse_qs(parsed.query)
+        raw_id = (qs.get("id", ["track"])[0] or "track").strip()
+        title = (qs.get("title", [""])[0] or "").strip()
+        artist = (qs.get("artist", [""])[0] or "").strip()
+
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", raw_id)[:48] or "default"
+        cache_dir = ROOT_DIR / "public" / "media" / "mixer-cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cached_file = cache_dir / f"{safe_id}.m4a"
+
+        if not cached_file.exists() or cached_file.stat().st_size < 4096:
+            queries = []
+            if title and artist:
+                queries.append(f"{title} {artist}")
+            if title:
+                queries.append(title)
+            if artist:
+                queries.append(artist)
+
+            preview_url = ""
+            for q_str in queries:
+                try:
+                    encoded_q = urllib.parse.quote(q_str)
+                    it_url = f"https://itunes.apple.com/search?term={encoded_q}&media=music&limit=3"
+                    req = urllib.request.Request(it_url, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req, context=SSL_CTX, timeout=10) as resp:
+                        it_data = json.loads(resp.read().decode("utf-8"))
+                        results = it_data.get("results") or []
+                        for r in results:
+                            if r.get("previewUrl"):
+                                preview_url = r["previewUrl"]
+                                break
+                    if preview_url:
+                        break
+                except Exception:
+                    continue
+
+            if preview_url:
+                try:
+                    areq = urllib.request.Request(preview_url, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(areq, context=SSL_CTX, timeout=15) as aresp:
+                        audio_bytes = aresp.read()
+                        if len(audio_bytes) >= 4096:
+                            cached_file.write_bytes(audio_bytes)
+                except Exception:
+                    pass
+
+        if cached_file.exists() and cached_file.stat().st_size >= 4096:
+            self.path = f"/public/media/mixer-cache/{safe_id}.m4a"
+        else:
+            self.path = "/public/media/welcome-to-leonida.m4a"
+
+        range_header = self.headers.get("Range")
+        if range_header:
+            self._serve_byte_range(range_header)
+        else:
+            super().do_GET()
 
     def _handle_drive_sync(self, parsed):
         qs = parse_qs(parsed.query)
