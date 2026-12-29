@@ -1,5 +1,5 @@
 /* ==========================================================================
-   easymanie — Authentic iPod Classic (ChicagoFLF) Monochrome Wheel Interface
+   easymanie — Authentic iPod Classic (ChicagoFLF) Monochrome Wheel & Turntable
    Palette: Matte Black (#0A0A0A), Warm Off-White (#F2F0EB), Hairline Dividers
    ========================================================================== */
 
@@ -41,13 +41,33 @@
 
   --font-ipod: 'ChicagoFLF', 'ChiKareGo2', sans-serif;
   --font-body: 'ChicagoFLF', 'AppleGeneva', sans-serif;
-  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-slow: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3936 #0e0e0e;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #0e0e0e;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #3a3936;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--fg);
 }
 
 html,
@@ -75,13 +95,86 @@ a {
 }
 
 /* ==========================================================================
+   SLOW 2.4-SECOND ATMOSPHERIC OPENING REVEAL ANIMATIONS
+   ========================================================================== */
+@keyframes slowRevealTopbar {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slowRevealWheelRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.91);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes slowRevealFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.mono-shell.is-initial-opening .quiet-topbar {
+  opacity: 0;
+  animation: slowRevealTopbar 1.2s var(--ease-silk) 1.1s forwards;
+}
+
+.mono-shell.is-initial-opening .click-wheel-outer {
+  opacity: 0;
+  animation: slowRevealWheelRing 1.5s var(--ease-silk) 0.15s forwards;
+}
+
+.mono-shell.is-initial-opening .wheel-num-btn.pos-top {
+  opacity: 0;
+  animation: slowRevealFadeIn 0.75s var(--ease-silk) 0.75s forwards;
+}
+.mono-shell.is-initial-opening .wheel-num-btn.pos-right {
+  opacity: 0;
+  animation: slowRevealFadeIn 0.75s var(--ease-silk) 0.95s forwards;
+}
+.mono-shell.is-initial-opening .wheel-num-btn.pos-bottom {
+  opacity: 0;
+  animation: slowRevealFadeIn 0.75s var(--ease-silk) 1.15s forwards;
+}
+.mono-shell.is-initial-opening .wheel-num-btn.pos-left {
+  opacity: 0;
+  animation: slowRevealFadeIn 0.75s var(--ease-silk) 1.35s forwards;
+}
+
+.mono-shell.is-initial-opening .wheel-center-btn {
+  opacity: 0;
+  animation: slowRevealFadeIn 1.0s var(--ease-silk) 1.45s forwards;
+}
+
+.mono-shell.is-initial-opening .wheel-caption {
+  opacity: 0;
+  animation: slowRevealFadeIn 1.0s var(--ease-silk) 1.75s forwards;
+}
+
+/* ==========================================================================
    MINIMALIST SHELL & QUIET TOP BAR
    ========================================================================== */
 .mono-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 1120px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 24px 28px 44px;
 }
@@ -127,54 +220,82 @@ a {
 }
 
 /* ==========================================================================
-   SMOOTH PHASE-OUT / PHASE-IN CHOREOGRAPHY STAGE
+   ZERO-JUMP CHOREOGRAPHY WORKSPACE
    ========================================================================== */
 .wheel-stage {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px 0;
+  padding: 24px 0;
   position: relative;
 }
 
-.phase-layer {
+.master-workspace {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 1;
-  transform: scale(1) translateY(0);
-  filter: blur(0px);
-  transition:
-    opacity 0.34s var(--ease-out-expo),
-    transform 0.34s var(--ease-out-expo),
-    filter 0.34s var(--ease-out-expo);
 }
 
-.phase-layer.phase-out-wheel {
+.persistent-wheel-holder {
+  flex-shrink: 0;
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 0.45s var(--ease-silk),
+    transform 0.6s var(--ease-silk),
+    filter 0.45s var(--ease-silk);
+}
+
+.persistent-wheel-holder.phased-out {
   opacity: 0;
   transform: scale(0.88);
   filter: blur(6px);
   pointer-events: none;
+  position: absolute;
 }
 
-.phase-layer.phase-in-start {
+.dynamic-section-holder {
+  flex: 0 1 0px;
+  max-width: 0px;
+  margin-left: 0px;
   opacity: 0;
-  transform: scale(0.96) translateY(14px);
-  filter: blur(5px);
-}
-
-.phase-layer.phase-out-section {
-  opacity: 0;
-  transform: scale(0.96) translateY(10px);
-  filter: blur(5px);
+  overflow: hidden;
+  transform: translateY(12px);
   pointer-events: none;
+  transition:
+    flex-basis 1.05s var(--ease-silk),
+    max-width 1.05s var(--ease-silk),
+    margin-left 1.05s var(--ease-silk),
+    opacity 0.85s var(--ease-silk),
+    transform 0.85s var(--ease-silk);
+}
+
+.master-workspace.clips-stage-3-docked .dynamic-section-holder {
+  flex: 1 1 780px;
+  max-width: 820px;
+  margin-left: 48px;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.master-workspace.solo-section-open .dynamic-section-holder {
+  flex: 1 1 960px;
+  max-width: 960px;
+  margin-left: 0px;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
 .ipod-screen-container {
   width: 100%;
   max-width: 960px;
+  margin: 0 auto;
 }
 
 .ipod-screen {
@@ -195,12 +316,6 @@ a {
   color: var(--fg);
 }
 
-.screen-nav-pills {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .screen-back-btn {
   font-size: 0.82rem;
   color: var(--fg-muted);
@@ -216,19 +331,94 @@ a {
 }
 
 /* ==========================================================================
-   THE BIG CLOCKWISE NUMBERED iPOD WHEEL (01, 02, 03, 04)
+   3-BEAT SLOW MORPHING CLICK-WHEEL ↔ 12" VINYL TURNTABLE PLAYER
    ========================================================================== */
 .wheel-column {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
+}
+
+.turntable-deck-chassis {
+  position: relative;
+  padding: 24px 36px 24px 24px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition:
+    background 0.8s var(--ease-slow),
+    border-color 0.8s var(--ease-slow),
+    padding 1.05s var(--ease-silk);
+}
+
+.turntable-deck-chassis.morph-stage-2-cue {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.turntable-deck-chassis.morph-stage-3-dock {
+  padding: 18px 30px 18px 18px;
+}
+
+.turntable-tonearm {
+  position: absolute;
+  top: 22px;
+  right: 14px;
+  width: 42px;
+  height: 250px;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0;
+  transform: translateY(-10px) rotate(-18deg);
+  transform-origin: 21px 21px;
+  transition:
+    opacity 0.75s var(--ease-slow),
+    transform 0.75s var(--ease-silk),
+    height 1.05s var(--ease-silk);
+}
+
+.turntable-deck-chassis.morph-stage-2-cue .turntable-tonearm {
+  opacity: 1;
+  transform: translateY(0) rotate(0deg);
+}
+
+.turntable-deck-chassis.morph-stage-3-dock .turntable-tonearm {
+  height: 205px;
+}
+
+.turntable-deck-chassis.morph-stage-2-cue .turntable-tonearm.tonearm-engaged {
+  transform: translateY(0) rotate(24deg);
+}
+
+.tonearm-base {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid var(--fg);
+  margin: 4px auto 0;
+}
+
+.tonearm-rod {
+  width: 2px;
+  height: 100%;
+  max-height: calc(100% - 54px);
+  background: var(--fg);
+  margin: 0 auto;
+}
+
+.tonearm-headshell {
+  width: 12px;
+  height: 22px;
+  background: var(--fg);
+  margin: -2px auto 0;
+  transform: rotate(18deg);
 }
 
 .click-wheel-outer {
   position: relative;
-  width: min(440px, 86vw);
-  height: min(440px, 86vw);
+  width: min(440px, 84vw);
+  height: min(440px, 84vw);
   border-radius: 50%;
   background: var(--surface);
   border: 1.5px solid var(--line-strong);
@@ -238,7 +428,21 @@ a {
   user-select: none;
   touch-action: none;
   cursor: grab;
-  transition: border-color 0.2s ease;
+  transition:
+    width 1.05s var(--ease-silk),
+    height 1.05s var(--ease-silk),
+    background 0.9s var(--ease-slow),
+    border-color 0.6s ease;
+}
+
+.click-wheel-outer.morph-stage-1-vinyl {
+  background: #080808;
+  border-color: var(--fg-muted);
+}
+
+.click-wheel-outer.morph-stage-3-dock {
+  width: min(336px, 78vw);
+  height: min(336px, 78vw);
 }
 
 .click-wheel-outer.is-wheeling {
@@ -246,12 +450,75 @@ a {
   border-color: var(--fg);
 }
 
-/* Subtle Halfway Quadrant Boundary Tick Marks at 45°, 135°, 225°, 315° */
+.turntable-strobe-rim {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 2px dashed rgba(242, 240, 235, 0.24);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s var(--ease-slow);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .turntable-strobe-rim {
+  opacity: 1;
+}
+
+.wheel-vinyl-grooves {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle at center,
+    #090909 0px,
+    #090909 3px,
+    #161616 4px,
+    #0b0b0b 5px
+  );
+  border: 1px solid var(--line-strong);
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 0.9s var(--ease-slow),
+    border-color 0.4s ease;
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .wheel-vinyl-grooves {
+  opacity: 0.72;
+  transform: scale(1);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl.vinyl-loaded .wheel-vinyl-grooves {
+  opacity: 1;
+  border-color: var(--fg);
+}
+
+.vinyl-light-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(242, 240, 235, 0.085) 35deg,
+    transparent 75deg,
+    transparent 180deg,
+    rgba(242, 240, 235, 0.085) 215deg,
+    transparent 255deg
+  );
+}
+
 .wheel-halfway-ticks {
   position: absolute;
   inset: 10px;
   border-radius: 50%;
   pointer-events: none;
+  transition: opacity 0.75s var(--ease-slow);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .wheel-halfway-ticks {
+  opacity: 0;
 }
 
 .halfway-tick {
@@ -261,14 +528,13 @@ a {
   background: var(--line-strong);
   left: 50%;
   top: 0;
-  transform-origin: 50% calc(min(220px, 43vw) - 10px);
+  transform-origin: 50% calc(min(220px, 42vw) - 10px);
 }
 .halfway-tick.t1 { transform: rotate(45deg); }
 .halfway-tick.t2 { transform: rotate(135deg); }
 .halfway-tick.t3 { transform: rotate(225deg); }
 .halfway-tick.t4 { transform: rotate(315deg); }
 
-/* Rotating Angle Indicator Notch */
 .wheel-rotation-disc {
   position: absolute;
   inset: 0;
@@ -278,20 +544,14 @@ a {
 
 .wheel-position-notch {
   position: absolute;
-  top: 8px;
+  top: 10px;
   left: 50%;
   width: 3px;
-  height: 15px;
+  height: 16px;
   margin-left: -1.5px;
   background: var(--fg);
 }
 
-/* The 4 Clockwise Numbers on the Wheel Ring:
-   12 o'clock = 01 (0°)
-    3 o'clock = 02 (90°)
-    6 o'clock = 03 (180°)
-    9 o'clock = 04 (270°)
-*/
 .wheel-num-btn {
   position: absolute;
   z-index: 4;
@@ -300,7 +560,15 @@ a {
   color: var(--fg-muted);
   padding: 6px 12px;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+  transition:
+    opacity 0.75s var(--ease-slow),
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .wheel-num-btn {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .wheel-num-btn:hover {
@@ -333,7 +601,6 @@ a {
   transform: translateY(-50%);
 }
 
-/* The Middle Circle of the Wheel (Reflects "about me", "my clips", "my sets", "my playlists") */
 .wheel-center-btn {
   position: relative;
   z-index: 5;
@@ -351,10 +618,53 @@ a {
   text-align: center;
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    color 0.15s ease,
+    width 1.05s var(--ease-silk),
+    height 1.05s var(--ease-silk),
+    border-color 0.4s ease,
+    background 0.4s ease,
+    color 0.4s ease,
     transform 0.1s ease;
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .wheel-center-btn {
+  width: 162px;
+  height: 162px;
+}
+
+.click-wheel-outer.morph-stage-3-dock .wheel-center-btn {
+  width: 126px;
+  height: 126px;
+  padding: 12px;
+}
+
+.click-wheel-outer.morph-stage-1-vinyl.vinyl-loaded .wheel-center-btn {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--bg);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl.vinyl-loaded .center-index-kicker,
+.click-wheel-outer.morph-stage-1-vinyl.vinyl-loaded .center-main-label,
+.click-wheel-outer.morph-stage-1-vinyl.vinyl-loaded .center-sub-label {
+  color: var(--bg);
+}
+
+.turntable-spindle-pin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 2px solid var(--bg);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.75s var(--ease-slow),
+    transform 0.75s var(--ease-silk);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .turntable-spindle-pin {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .wheel-center-btn:hover {
@@ -369,8 +679,8 @@ a {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  gap: 5px;
+  transition: opacity 0.22s ease, transform 0.22s ease;
 }
 
 .center-label-group.switching {
@@ -379,30 +689,506 @@ a {
 }
 
 .center-index-kicker {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   color: var(--fg-muted);
 }
 
 .center-main-label {
   font-family: var(--font-ipod);
-  font-size: 1.36rem;
+  font-size: 1.32rem;
   line-height: 1.15;
   color: var(--fg);
+  transition: font-size 0.8s var(--ease-silk);
+}
+
+.click-wheel-outer.morph-stage-1-vinyl .center-main-label {
+  font-size: 1.1rem;
+}
+
+.click-wheel-outer.morph-stage-3-dock .center-main-label {
+  font-size: 0.96rem;
 }
 
 .center-sub-label {
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   color: var(--fg-dim);
 }
 
 .wheel-caption {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--fg-muted);
   text-align: center;
+  max-width: 320px;
+  min-height: 1.4em;
 }
 
 /* ==========================================================================
-   SECTION 01: ABOUT ME
+   SECTION 02: REAL-LIFE UP-TO-DOWN VINYL CRATE OF ACTUAL 12" VINYL DISCS
+   - Records are stacked front-to-back (vertically up-to-down, zero X-offset).
+   - Each item is an actual round 308px 12" Grooved Vinyl Disc resting in a
+     low-cut bottom die-cut sleeve lip so the round vinyl arcs stack visibly!
+   - Scrolling down / dragging down flips the front vinyl disc forward & down
+     around its bottom edge (`rotateX(-68deg)`), bringing the disc behind it forward!
+   ========================================================================== */
+.clips-crate-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 600px;
+}
+
+.crate-top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+
+/* The 3D Vertical Crate Bin */
+.vinyl-crate-bin {
+  position: relative;
+  height: 400px;
+  max-height: 400px;
+  opacity: 1;
+  perspective: 1150px;
+  perspective-origin: 42% 20%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  padding-top: 70px;
+  padding-bottom: 12px;
+  user-select: none;
+  touch-action: none;
+  cursor: ns-resize;
+  overflow: hidden;
+  transition:
+    max-height 0.52s var(--ease-silk),
+    height 0.52s var(--ease-silk),
+    opacity 0.38s var(--ease-silk),
+    padding 0.52s var(--ease-silk);
+}
+
+/* Quiet Side Text Next to the Vinyl Stack (No Box Blocking the Discs!) */
+.crate-side-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--fg-muted);
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  max-width: 165px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.crate-side-note strong {
+  color: var(--fg);
+  font-weight: normal;
+  font-size: 0.86rem;
+}
+
+/* When a Vinyl is Pulled Up / Loaded, the Crate Recedes and the Big Video Stage Expands! */
+.clips-crate-wrapper.is-vinyl-pulled .vinyl-crate-bin {
+  max-height: 0px;
+  height: 0px;
+  padding-bottom: 0px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vinyl-record-unit.is-loaded-on-turntable {
+  transform: translate3d(0px, -130px, 60px) scale(1.08) !important;
+  opacity: 0 !important;
+}
+
+/* Big Pulled-Up Video Stage (Appears when a Vinyl is Pulled Up from the Crate) */
+.pulled-vinyl-video-stage {
+  max-height: 0px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--surface);
+  border: 0px solid var(--line-strong);
+  transform: translateY(14px) scale(0.98);
+  transition:
+    max-height 0.55s var(--ease-silk),
+    opacity 0.45s var(--ease-silk),
+    transform 0.52s var(--ease-silk),
+    margin-bottom 0.45s var(--ease-silk);
+}
+
+.clips-crate-wrapper.is-vinyl-pulled .pulled-vinyl-video-stage {
+  max-height: 560px;
+  opacity: 1;
+  pointer-events: auto;
+  border-width: 1px;
+  transform: translateY(0) scale(1);
+  margin-bottom: 14px;
+}
+
+.pulled-video-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 0.8rem;
+  background: var(--surface-elevated);
+}
+
+.pulled-video-viewport {
+  width: 100%;
+  height: 460px;
+  background: #040404;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.pulled-video-viewport video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Architectural Crate Box Rails (Front Lip + Angled Side Walls) */
+.crate-box-frame {
+  position: absolute;
+  width: min(440px, 92%);
+  bottom: 0;
+  height: 105px;
+  border: 1.5px solid var(--line-strong);
+  border-top: 1px dashed var(--line-strong);
+  background: linear-gradient(180deg, rgba(16, 16, 16, 0.72) 0%, #0b0b0b 100%);
+  pointer-events: none;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 10px 16px;
+  font-size: 0.72rem;
+  color: var(--fg-muted);
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.75);
+}
+
+.crate-3d-stack {
+  position: relative;
+  width: 312px;
+  height: 312px;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Each Clip is an Actual Round 12" Vinyl Disc with a Bottom Sleeve Pocket */
+.vinyl-record-unit {
+  position: absolute;
+  width: 308px;
+  height: 308px;
+  transform-style: preserve-3d;
+  transform-origin: 50% 92%;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, -140px, -280px) scale(0.75);
+  transition:
+    transform 0.46s var(--ease-silk),
+    opacity 0.42s var(--ease-silk),
+    filter 0.42s var(--ease-silk);
+}
+
+/* Active Upright Vinyl Disc at the Front of the Stack (offset = 0) */
+.vinyl-record-unit[data-offset="0"] {
+  z-index: 20;
+  pointer-events: auto;
+  opacity: 1;
+  transform: translate3d(0px, 0px, 0px) rotateX(0deg) scale(1);
+  filter: brightness(1);
+}
+
+/* Records Stacked Vertically Behind the Active Disc (offset = +1 .. +5, Back-to-Front!) */
+.vinyl-record-unit[data-offset="1"] {
+  z-index: 19;
+  pointer-events: auto;
+  opacity: 0.92;
+  transform: translate3d(0px, -28px, -48px) rotateX(0deg) scale(0.95);
+  filter: brightness(0.78);
+}
+
+.vinyl-record-unit[data-offset="2"] {
+  z-index: 18;
+  pointer-events: auto;
+  opacity: 0.78;
+  transform: translate3d(0px, -54px, -96px) rotateX(0deg) scale(0.90);
+  filter: brightness(0.60);
+}
+
+.vinyl-record-unit[data-offset="3"] {
+  z-index: 17;
+  pointer-events: auto;
+  opacity: 0.62;
+  transform: translate3d(0px, -78px, -144px) rotateX(0deg) scale(0.85);
+  filter: brightness(0.45);
+}
+
+.vinyl-record-unit[data-offset="4"] {
+  z-index: 16;
+  pointer-events: auto;
+  opacity: 0.44;
+  transform: translate3d(0px, -100px, -192px) rotateX(0deg) scale(0.80);
+  filter: brightness(0.34);
+}
+
+.vinyl-record-unit[data-offset="5"] {
+  z-index: 15;
+  opacity: 0.26;
+  transform: translate3d(0px, -120px, -240px) rotateX(0deg) scale(0.75);
+  filter: brightness(0.25);
+}
+
+/* Records Flipped Forward & Down Toward You at the Front Lip of the Crate (offset = -1, -2) */
+.vinyl-record-unit[data-offset="-1"] {
+  z-index: 22;
+  pointer-events: auto;
+  opacity: 0.85;
+  transform: translate3d(0px, 24px, 42px) rotateX(-68deg) scale(0.98);
+  filter: brightness(0.65);
+}
+
+.vinyl-record-unit[data-offset="-2"] {
+  z-index: 21;
+  opacity: 0;
+  transform: translate3d(0px, 38px, 64px) rotateX(-78deg) scale(0.94);
+  pointer-events: none;
+}
+
+/* The Actual 308px Round 12" Grooved Vinyl Record Disc */
+.crate-vinyl-disc-body {
+  position: relative;
+  width: 308px;
+  height: 308px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      #070707 0px,
+      #070707 2.5px,
+      #191919 3.5px,
+      #0b0b0b 5px
+    );
+  border: 2px solid var(--fg);
+  box-shadow:
+    0 -8px 22px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 5px #0b0b0b,
+    inset 0 0 0 6px rgba(242, 240, 235, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 0.35s var(--ease-silk), box-shadow 0.35s ease;
+}
+
+.vinyl-record-unit[data-offset="0"]:hover .crate-vinyl-disc-body {
+  transform: translateY(-5px);
+}
+
+/* Specular Wax Light Reflection Across the Grooves */
+.disc-wax-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    transparent 0deg,
+    rgba(242, 240, 235, 0.12) 32deg,
+    transparent 68deg,
+    transparent 180deg,
+    rgba(242, 240, 235, 0.12) 212deg,
+    transparent 248deg
+  );
+  pointer-events: none;
+}
+
+/* Top Rim Etching on Each Vinyl Disc (Visible on Stacked Discs Behind!) */
+.disc-top-rim-tag {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line-strong);
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 0.64rem;
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.vinyl-record-unit[data-offset="0"] .disc-top-rim-tag {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
+/* Circular Center Label / Video Window on the Vinyl Disc
+   - When browsing in crate: 158px center label showing clip poster + spindle hole
+   - When loaded onto turntable: smoothly expands to 256px inside the vinyl rim to play the clip! */
+.disc-center-label-window {
+  position: relative;
+  z-index: 3;
+  width: 162px;
+  height: 162px;
+  border-radius: 50%;
+  background: #050505;
+  border: 3px solid var(--fg);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    width 0.45s var(--ease-silk),
+    height 0.45s var(--ease-silk),
+    border-color 0.3s ease;
+}
+
+.vinyl-record-unit.is-loaded-on-turntable .disc-center-label-window {
+  width: 254px;
+  height: 254px;
+  border-color: var(--fg);
+}
+
+.disc-center-label-window video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(100%) contrast(1.12);
+  transition: filter 0.3s ease;
+}
+
+.vinyl-record-unit.is-loaded-on-turntable .disc-center-label-window video {
+  filter: grayscale(0%) contrast(1.02);
+}
+
+/* Center Vinyl Spindle Hole */
+.disc-spindle-hole {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--fg);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Crate Controls & Quick Numbered Record Tabs (01..21) */
+.crate-controls-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.crate-index-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.crate-idx-pill {
+  font-size: 0.68rem;
+  color: var(--fg-muted);
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.crate-idx-pill:hover,
+.crate-idx-pill.active {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
+/* ==========================================================================
+   BELOW THE CRATE: "WHAT THIS CLIP MEANS TO ME" (FILLER TEXT FOR NOW)
+   ========================================================================== */
+.crate-meaning-below {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meaning-below-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.74rem;
+  color: var(--fg-muted);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+
+.meaning-below-title {
+  font-size: 1.05rem;
+  color: var(--fg);
+  font-weight: normal;
+  line-height: 1.3;
+}
+
+.meaning-below-body {
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.62;
+  color: var(--fg-muted);
+}
+
+.meaning-transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 0.76rem;
+  color: var(--fg-muted);
+}
+
+.thin-progress-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(242, 240, 235, 0.14);
+  cursor: ew-resize;
+  position: relative;
+}
+
+.thin-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--fg);
+}
+
+/* ==========================================================================
+   SECTION 01, 03, 04 & FULL ORDERED VIEW
    ========================================================================== */
 .section-body {
   padding: 26px;
@@ -490,241 +1276,6 @@ a {
   color: var(--fg-muted);
 }
 
-/* ==========================================================================
-   SECTION 02: MY CLIPS (SINGLE-VINYL VIDEO PLAYER + EMBEDDED PLATTER)
-   ========================================================================== */
-.clips-split-layout {
-  display: grid;
-  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.4fr);
-  min-height: 460px;
-}
-
-.clips-list-pane {
-  border-right: 1px solid var(--line);
-  max-height: 510px;
-  overflow-y: auto;
-}
-
-.clip-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-  font-size: 0.86rem;
-}
-
-.clip-row .clip-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clip-row .clip-meta {
-  font-size: 0.74rem;
-  color: var(--fg-muted);
-  flex-shrink: 0;
-}
-
-.clip-row.selected {
-  background: var(--fg);
-  color: var(--bg);
-}
-
-.clip-row.selected .clip-meta {
-  color: var(--bg);
-}
-
-.clip-stage-pane {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  background: var(--bg);
-  position: relative;
-}
-
-.vinyl-video-frame {
-  position: relative;
-  width: 100%;
-  height: 360px;
-  background: #050505;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.vinyl-video-frame video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.vinyl-unloaded-prompt {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 10, 10, 0.94);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 24px;
-  text-align: center;
-}
-
-.vinyl-unloaded-prompt.hidden {
-  display: none;
-}
-
-.minimal-vinyl-icon {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  border: 1.5px solid var(--fg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.minimal-vinyl-icon::before {
-  content: '';
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-}
-
-.minimal-vinyl-icon::after {
-  content: '';
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fg);
-}
-
-.mono-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
-  border: 1px solid var(--fg);
-  font-size: 0.82rem;
-  color: var(--fg);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.mono-btn:hover,
-.mono-btn.solid {
-  background: var(--fg);
-  color: var(--bg);
-}
-
-.mono-btn.solid:hover {
-  background: transparent;
-  color: var(--fg);
-}
-
-/* Interactive Mini Single-Vinyl Jog Wheel inside the Clip Transport Bar */
-.clip-transport-footer {
-  padding: 14px 18px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  background: var(--surface);
-}
-
-.inline-vinyl-jog {
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: repeating-radial-gradient(
-    circle at center,
-    #0b0b0b 0px,
-    #0b0b0b 3px,
-    #191919 4px
-  );
-  border: 1.5px solid var(--fg);
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  user-select: none;
-  touch-action: none;
-}
-
-.inline-vinyl-jog:active {
-  cursor: grabbing;
-}
-
-.inline-vinyl-jog::before {
-  content: '';
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--fg);
-  border: 4px solid var(--bg);
-}
-
-.inline-vinyl-notch {
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 2px;
-  height: 11px;
-  margin-left: -1px;
-  background: var(--fg);
-}
-
-.transport-right-stack {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.thin-progress-track {
-  width: 100%;
-  height: 5px;
-  background: rgba(242, 240, 235, 0.14);
-  cursor: ew-resize;
-  position: relative;
-}
-
-.thin-progress-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--fg);
-}
-
-.transport-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 0.78rem;
-  color: var(--fg-muted);
-}
-
-.transport-btn-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* ==========================================================================
-   SECTION 03: MY SETS (BEST GIGS + STORY + SIDE TRACKLIST)
-   ========================================================================== */
 .sets-layout {
   display: flex;
   flex-direction: column;
@@ -814,9 +1365,6 @@ a {
   border-bottom: none;
 }
 
-/* ==========================================================================
-   SECTION 04: MY PLAYLISTS (SPOTIFY + GENRE RECOMMENDER)
-   ========================================================================== */
 .playlists-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -831,6 +1379,22 @@ a {
 
 .playlist-col:first-child {
   border-right: 1px solid var(--line);
+}
+
+.clip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.clip-row.selected {
+  background: var(--fg);
+  color: var(--bg);
 }
 
 .genre-pills-wrap {
@@ -891,9 +1455,6 @@ a {
   gap: 8px;
 }
 
-/* ==========================================================================
-   FULL ORDERED VIEW ("ALL VIEW" — CHECK ALL 4 IN ORDER)
-   ========================================================================== */
 .full-ordered-view {
   padding: 32px 0;
   display: flex;
@@ -922,14 +1483,23 @@ a {
   margin-top: 4px;
 }
 
-@media (max-width: 900px) {
-  .clips-split-layout,
+@media (max-width: 980px) {
+  .master-workspace {
+    flex-direction: column;
+  }
+  .master-workspace.clips-stage-3-docked .dynamic-section-holder {
+    margin-left: 0;
+    margin-top: 28px;
+    max-width: 100%;
+  }
+  .clips-crate-column {
+    min-width: 0;
+  }
   .set-content-grid,
   .playlists-grid,
   .ordered-section-block {
     grid-template-columns: 1fr;
   }
-  .clips-list-pane,
   .set-main-col,
   .playlist-col:first-child {
     border-right: none;
