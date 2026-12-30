@@ -27,7 +27,7 @@ This document records every architectural decision, interaction mechanic, and fi
   2. Clockwise numbers (`01`, `02`, `03`, `04`) fade in sequentially (`12h → 3h → 6h → 9h`).
   3. Center circle (`01 / about me`) and quiet top bar fade in.
 - **Audio Track — Overmono — *Welcome to Leonida* (`0:00`)**:
-  - Plays from `0:00.00` via both `public/media/welcome-to-leonida.m4a` (`160kbps` AAC stream) and the official YouTube IFrame Player API (`videoId: 'DYLKqWacTy0'`, `start: 0`), fading volume in from `0.04 → 0.75` over `2.2s`.
+  - `public/media/welcome-to-leonida.m4a` is remuxed as a standard non-fragmented `.m4a` (`180.00s` exact duration) and played from `0:00.00` via a `240x160` `<video id="theme-audio" autoplay>` element (for Chromium Media Engagement) with cosine S-curve fades (`fadeThemeVolumeTo`).
   - Automatically ducks/pauses whenever a gig video clip is pulled up in `02 / my clips`.
 
 ### B. Exact $45^\circ$ Halfway Quadrant Threshold Math & Magnetic Detent (`src/components/VinylTurntableDeck.js`)
@@ -53,6 +53,11 @@ When you choose `02 / my clips` on the opening wheel:
 - Scrolling up/down (or dragging vertically on the crate) updates `data-offset` in place at 60fps so the front vinyl disc pivots forward and down toward you (`rotateX(-68deg)`) while the record behind it steps forward.
 - Clicking the front vinyl disc **pulls it up into a big `460px`-tall full-width video stage** alongside the turntable, drops the tonearm onto the spinning record, and lets you **scratch the video backwards and forwards** by rotating the turntable platter (with Web Audio vinyl scratch synthesis in `src/audio/clickSoundEngine.js`).
 - Directly below the crate / video sits the **`what this clip means to me`** editorial block (editable in `src/data/epkOverrides.js`).
+
+### C. 5-Beat Analog Vinyl Cue Ritual & Direct-Drive Motor Physics
+- **Analog Vinyl Foley Synthesis (`src/audio/clickSoundEngine.js`)**: Synthesizes paper inner-sleeve friction slide, heavy 180g platter settle + brass spindle clink, damped tonearm cue-lever tick, stylus needle drop + warm analog lead-in groove crackle (`crackleBuffer`), Technics start/stop switch clicks, and needle lift.
+- **Turntable State Machine & Motor Torque (`src/components/VinylTurntableDeck.js`)**: `cuePhase` (`idle` → `placing` → `cueing` → `lead-in` → `spinning-up` → `playing` → `braking` / `paused` → `lifting`), `platterRpm` (`0.0 → 1.0`) direct-drive torque acceleration and electronic braking, and intermediate outer-rim tonearm hover (`.tonearm-hover-rim`) before dropping into the groove (`.tonearm-engaged`).
+- **Pitch-Unlocked Motor Ramping & Cue Visuals (`src/main.js`, `src/styles/hardware.css`)**: `rampVideoMotor()` with `preservesPitch = false` accelerates/brakes video speed and pitch together like real 12" wax (`0.26x → 1.0x`), while `[data-cue-state]` dims `.pulled-vinyl-video-stage` during `cueing` and `lead-in` until the needle drops and the motor spins up.
 
 ---
 
