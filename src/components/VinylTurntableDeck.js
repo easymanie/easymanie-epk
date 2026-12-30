@@ -49,9 +49,11 @@ export class VinylTurntableDeck {
     this.lastInteractionTime = 0;
     this.crateNotchAccum = 0;
 
-    // Turntable state
+    // Turntable & analog cue state
     this.isVinylLoaded = false;
     this.isPlaying = false;
+    this.cuePhase = 'idle'; // 'idle' | 'placing' | 'cueing' | 'lead-in' | 'spinning-up' | 'playing' | 'braking' | 'paused' | 'lifting'
+    this.platterRpm = 0; // 0.0 -> 1.0 (33⅓ RPM direct-drive motor torque factor)
     this.activeVinyl = null;
     this.lastFrameTime = performance.now();
     this.rafId = null;
@@ -264,19 +266,29 @@ export class VinylTurntableDeck {
   }
 
   /**
-   * Sets the visual morph stage (0, 1, 2, or 3) so the transition from Click-Wheel
-   * to Vinyl Player happens slowly and sequentially while centered before shrinking to the side!
+   * Sets the visual morph stage (0, 1, 2, or 3) and turntable cuePhase so both the
+   * 3-beat morph AND the vinyl placement / tonearm cue / motor spin-up are authentic.
    */
-  setMorphStage(stage, { activeVinyl = null, isVinylLoaded = false, isPlaying = false } = {}) {
-    const prevLoaded = this.isVinylLoaded;
+  setMorphStage(
+    stage,
+    { activeVinyl = null, isVinylLoaded = false, isPlaying = false, cuePhase = null } = {}
+  ) {
     this.morphStage = stage;
     this.mode = stage === 0 ? 'wheel' : 'turntable';
     if (activeVinyl !== null) this.activeVinyl = activeVinyl;
     this.isVinylLoaded = Boolean(isVinylLoaded);
     this.isPlaying = Boolean(isPlaying);
 
-    if (stage >= 2 && prevLoaded !== this.isVinylLoaded) {
-      soundEngine.playVinylLoad(this.isVinylLoaded);
+    if (cuePhase !== null) {
+      this.cuePhase = cuePhase;
+    } else if (!this.isVinylLoaded) {
+      this.cuePhase = 'idle';
+    } else {
+      this.cuePhase = this.isPlaying ? 'playing' : 'paused';
+    }
+
+    if (stage === 0) {
+      this.platterRpm = 0;
     }
 
     // Stage 1+: Vinyl grooves, strobe rim & spindle appear at full 440px size
@@ -287,8 +299,18 @@ export class VinylTurntableDeck {
     this.wheelEl.classList.toggle('morph-stage-3-dock', stage >= 3);
     this.chassisEl.classList.toggle('morph-stage-3-dock', stage >= 3);
 
-    this.wheelEl.classList.toggle('vinyl-loaded', stage >= 2 && this.isVinylLoaded);
-    this.tonearmEl.classList.toggle('tonearm-engaged', stage >= 2 && this.isVinylLoaded);
+    const isDiscOnPlatter =
+      stage >= 2 &&
+      (this.isVinylLoaded || ['placing', 'cueing', 'lead-in', 'spinning-up'].includes(this.cuePhase));
+    const isTonearmHover = stage >= 2 && this.cuePhase === 'cueing';
+    const isStylusInGroove =
+      stage >= 2 &&
+      this.isVinylLoaded &&
+      ['lead-in', 'spinning-up', 'playing', 'braking', 'paused'].includes(this.cuePhase);
+
+    this.wheelEl.classList.toggle('vinyl-loaded', isDiscOnPlatter);
+    this.tonearmEl.classList.toggle('tonearm-hover-rim', isTonearmHover);
+    this.tonearmEl.classList.toggle('tonearm-engaged', isStylusInGroove);
 
     if (stage === 0) {
       this.angle = this.activeIndex * 90;
@@ -314,6 +336,46 @@ export class VinylTurntableDeck {
     if (!this.centerMainEl) return;
     const v = this.activeVinyl;
     if (!v) return;
+
+    if (this.cuePhase === 'placing') {
+      this.centerKickerEl.textContent = `${v.catalogNo} • 12" wax`;
+      this.centerMainEl.textContent = 'placing...';
+      this.centerSubEl.textContent = 'settling on slipmat';
+      this.captionEl.textContent = 'fading room track • setting 12" onto platter...';
+      return;
+    }
+
+    if (this.cuePhase === 'cueing') {
+      this.centerKickerEl.textContent = `${v.catalogNo} • cueing`;
+      this.centerMainEl.textContent = 'cueing arm';
+      this.centerSubEl.textContent = 'aligning outer rim';
+      this.captionEl.textContent = 'swinging tonearm over lead-in groove...';
+      return;
+    }
+
+    if (this.cuePhase === 'lead-in') {
+      this.centerKickerEl.textContent = `${v.catalogNo} • stylus`;
+      this.centerMainEl.textContent = 'needle down';
+      this.centerSubEl.textContent = 'lead-in groove...';
+      this.captionEl.textContent = 'stylus in groove • warm surface crackle...';
+      return;
+    }
+
+    if (this.cuePhase === 'spinning-up') {
+      this.centerKickerEl.textContent = `${v.catalogNo} • ${v.bpm} BPM`;
+      this.centerMainEl.textContent = '33⅓ torque';
+      this.centerSubEl.textContent = 'motor spinning up...';
+      this.captionEl.textContent = 'direct-drive motor catching quartz lock...';
+      return;
+    }
+
+    if (this.cuePhase === 'lifting') {
+      this.centerKickerEl.textContent = `${v.catalogNo} • cue up`;
+      this.centerMainEl.textContent = 'lifting arm';
+      this.centerSubEl.textContent = 'returning to crate';
+      this.captionEl.textContent = 'lifting stylus • returning record to crate...';
+      return;
+    }
 
     if (this.isVinylLoaded) {
       this.centerKickerEl.textContent = `${v.catalogNo} • ${v.bpm} BPM`;
@@ -374,7 +436,7 @@ export class VinylTurntableDeck {
 
   startLoop() {
     const tick = (now) => {
-      const dt = (now - this.lastFrameTime) / 1000;
+      const dt = Math.min(0.06, (now - this.lastFrameTime) / 1000);
       this.lastFrameTime = now;
 
       if (this.mode === 'wheel') {
@@ -390,13 +452,29 @@ export class VinylTurntableDeck {
           }
         }
       } else if (this.mode === 'turntable') {
-        // Gentle slow rotation during morph stages 1 & 2, or 33⅓ RPM when vinyl is playing
+        // Gentle slow rotation during morph stages 1 & 2
         if (this.morphStage === 1 || this.morphStage === 2) {
           this.angle = (this.angle + dt * 45) % 360;
           this.renderRotationTransform();
-        } else if (this.isVinylLoaded && this.isPlaying && !this.isWheeling) {
-          this.angle = (this.angle + dt * 200) % 360;
-          this.renderRotationTransform();
+        } else {
+          // Direct-drive 33⅓ RPM motor torque spin-up & braking inertia
+          const motorPowered =
+            this.isVinylLoaded &&
+            (this.cuePhase === 'spinning-up' || (this.isPlaying && this.cuePhase === 'playing'));
+          const targetRpm = motorPowered ? 1.0 : 0.0;
+
+          if (this.platterRpm < targetRpm) {
+            // Direct-drive motor torque ramp (~480ms from 0 -> 33⅓ RPM)
+            this.platterRpm = Math.min(1.0, this.platterRpm + dt * 2.1);
+          } else if (this.platterRpm > targetRpm) {
+            // Electronic motor brake spin-down (~340ms from 33⅓ -> 0 RPM)
+            this.platterRpm = Math.max(0.0, this.platterRpm - dt * 2.9);
+          }
+
+          if (this.platterRpm > 0.002 && !this.isWheeling) {
+            this.angle = (this.angle + dt * 200 * this.platterRpm) % 360;
+            this.renderRotationTransform();
+          }
         }
       }
 
