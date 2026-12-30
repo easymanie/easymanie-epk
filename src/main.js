@@ -51,6 +51,7 @@ const state = {
   clipIndex: 0,
   isVinylLoaded: false,
   isPlaying: false,
+  cuePhase: 'idle', // 'idle' | 'placing' | 'cueing' | 'lead-in' | 'spinning-up' | 'playing' | 'braking' | 'paused' | 'lifting'
   isMuted: false,
 
   // 03: my sets
@@ -70,206 +71,187 @@ const state = {
 
 let wheelInstance = null;
 let themeAudio = null;
-let ytThemePlayer = null;
-let ytThemeReady = false;
-let themeFadeInterval = null;
-
-// Official YouTube / YouTube Music Track ID for "Overmono - Welcome to Leonida" (Atlantic Records, starts at 0:00)
-const YT_LEONIDA_VIDEO_ID = 'DYLKqWacTy0';
-
-function setupYouTubeThemePlayer() {
-  const createPlayer = () => {
-    if (ytThemePlayer || !window.YT || !window.YT.Player) return;
-    ytThemePlayer = new window.YT.Player('yt-theme-mount', {
-      width: '1',
-      height: '1',
-      videoId: YT_LEONIDA_VIDEO_ID,
-      playerVars: {
-        autoplay: 1,
-        start: 0,
-        loop: 1,
-        playlist: YT_LEONIDA_VIDEO_ID,
-        controls: 0,
-        disablekb: 1,
-        fs: 0,
-        rel: 0,
-        playsinline: 1
-      },
-      events: {
-        onReady: (e) => {
-          ytThemeReady = true;
-          e.target.seekTo(0, true);
-          e.target.setVolume(75);
-          if (!state.themeUserPaused && !state.isVinylLoaded && (!themeAudio || themeAudio.paused)) {
-            e.target.playVideo();
-            state.themePlaying = true;
-            updateThemeButtonText();
-          }
-        }
-      }
-    });
-  };
-
-  if (window.YT && window.YT.Player) {
-    createPlayer();
-  } else {
-    window.onYouTubeIframeAPIReady = () => createPlayer();
-  }
-}
+let themeFadeRaf = null;
+let themeUnlockBound = false;
+let activeCueToken = 0;
 
 function initOpeningThemeAudio() {
-  setupYouTubeThemePlayer();
-
   if (!themeAudio) {
-    themeAudio = document.getElementById('theme-audio') || new Audio('./public/media/welcome-to-leonida.m4a?v=8');
+    themeAudio =
+      document.getElementById('theme-audio') || new Audio('./public/media/welcome-to-leonida.m4a?v=10');
     themeAudio.loop = true;
-    themeAudio.currentTime = 0;
-    themeAudio.volume = 0.04;
+    themeAudio.preload = 'auto';
   }
 
-  let hasStartedUnmuted = false;
+  let hasStartedFromZero = false;
 
-  const onPlaySuccess = (resetToZero = false) => {
-    if (resetToZero || !hasStartedUnmuted) {
+  const startFromBeginningNow = () => {
+    if (!hasStartedFromZero) {
+      try {
+        themeAudio.currentTime = 0;
+      } catch {
+        // ignore if metadata not yet ready
+      }
+      hasStartedFromZero = true;
+    }
+    themeAudio.muted = false;
+    themeAudio.volume = 0.4;
+    state.themePlaying = true;
+    updateThemeButtonText();
+    fadeThemeVolumeTo(0.8, 1400);
+  };
+
+  const attachGestureUnlock = () => {
+    if (themeUnlockBound) return;
+    themeUnlockBound = true;
+    const gestureEvents = ['pointerdown', 'mousedown', 'wheel', 'keydown', 'touchstart', 'click'];
+
+    const unlock = () => {
+      if (state.themeUserPaused || state.isVinylLoaded) {
+        gestureEvents.forEach((ev) => window.removeEventListener(ev, unlock, true));
+        themeUnlockBound = false;
+        return;
+      }
+      themeAudio.muted = false;
       try {
         themeAudio.currentTime = 0;
       } catch {
         // ignore
       }
-      hasStartedUnmuted = true;
-    }
-    themeAudio.muted = false;
-    state.themePlaying = true;
-    // Pause YT duplicate if native 0:00 stream is already playing cleanly
-    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
-      try {
-        ytThemePlayer.pauseVideo();
-      } catch {
-        // ignore
-      }
-    }
-    updateThemeButtonText();
-    fadeThemeVolumeTo(0.75, 2200);
-  };
-
-  const attachGestureUnlock = () => {
-    const events = ['pointermove', 'mousemove', 'pointerdown', 'wheel', 'keydown', 'touchstart'];
-    const unlock = () => {
-      if (state.themeUserPaused || state.isVinylLoaded) {
-        events.forEach((ev) => window.removeEventListener(ev, unlock));
-        return;
-      }
-      themeAudio.muted = false;
-      themeAudio.currentTime = 0;
+      themeAudio.volume = 0.4;
       themeAudio
         .play()
         .then(() => {
-          events.forEach((ev) => window.removeEventListener(ev, unlock));
-          onPlaySuccess(true);
+          gestureEvents.forEach((ev) => window.removeEventListener(ev, unlock, true));
+          themeUnlockBound = false;
+          startFromBeginningNow();
         })
-        .catch(() => {
-          if (ytThemeReady && ytThemePlayer?.playVideo) {
-            ytThemePlayer.seekTo(0, true);
-            ytThemePlayer.unMute();
-            ytThemePlayer.playVideo();
-            events.forEach((ev) => window.removeEventListener(ev, unlock));
-            state.themePlaying = true;
-            updateThemeButtonText();
-          }
-        });
+        .catch(() => {});
     };
-    events.forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
+
+    gestureEvents.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   };
 
-  if (!themeAudio.paused && !themeAudio.muted) {
-    onPlaySuccess(true);
-    return;
-  }
-
-  themeAudio.currentTime = 0;
-  themeAudio
-    .play()
-    .then(() => onPlaySuccess(true))
-    .catch(() => {
-      attachGestureUnlock();
-    });
-}
-
-function fadeThemeVolumeTo(targetVol, durationMs = 800) {
-  if (!themeAudio) return;
-  if (themeFadeInterval) clearInterval(themeFadeInterval);
-  const steps = 24;
-  const stepMs = durationMs / steps;
-  const startVol = themeAudio.volume;
-  const delta = (targetVol - startVol) / steps;
-  let currentStep = 0;
-
-  themeFadeInterval = setInterval(() => {
-    currentStep++;
-    const next = Math.max(0, Math.min(1, startVol + delta * currentStep));
-    themeAudio.volume = next;
-    if (currentStep >= steps) {
-      clearInterval(themeFadeInterval);
-      themeFadeInterval = null;
-      if (targetVol === 0 && !themeAudio.paused) {
-        themeAudio.pause();
-        state.themePlaying = false;
-        updateThemeButtonText();
-      }
-    }
-  }, stepMs);
-}
-
-function duckThemeForClipVideo(shouldDuck) {
-  if (shouldDuck) {
-    fadeThemeVolumeTo(0, 400);
-    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
+  const tryAutoplayDuringLoad = () => {
+    if (state.themeUserPaused || state.isVinylLoaded) return;
+    themeAudio.muted = false;
+    if (!hasStartedFromZero) {
       try {
-        ytThemePlayer.pauseVideo();
+        themeAudio.currentTime = 0;
       } catch {
         // ignore
       }
     }
-  } else if (!state.themeUserPaused && themeAudio) {
+    themeAudio.volume = 0.4;
     themeAudio
+      .play()
+      .then(() => {
+        startFromBeginningNow();
+      })
+      .catch(() => {
+        attachGestureUnlock();
+      });
+  };
+
+  if (!themeAudio.paused && !themeAudio.muted) {
+    startFromBeginningNow();
+    return;
+  }
+
+  tryAutoplayDuringLoad();
+  themeAudio.addEventListener('canplay', tryAutoplayDuringLoad, { once: true });
+}
+
+function fadeThemeVolumeTo(targetVol, durationMs = 1000) {
+  if (!themeAudio) return Promise.resolve();
+  if (themeFadeRaf) {
+    cancelAnimationFrame(themeFadeRaf);
+    themeFadeRaf = null;
+  }
+
+  const clampedTarget = Math.max(0, Math.min(1, targetVol));
+  const startVol = themeAudio.volume;
+  if (Math.abs(clampedTarget - startVol) < 0.005 || durationMs <= 0) {
+    themeAudio.volume = clampedTarget;
+    if (clampedTarget === 0 && !themeAudio.paused) {
+      themeAudio.pause();
+      state.themePlaying = false;
+      updateThemeButtonText();
+    }
+    return Promise.resolve();
+  }
+
+  const startTime = performance.now();
+  return new Promise((resolve) => {
+    const step = (now) => {
+      const p = Math.min(1, (now - startTime) / durationMs);
+      // Smooth cosine S-curve so fade-out / fade-in feels completely natural & musical
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      const next = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * eased));
+      themeAudio.volume = next;
+
+      if (p < 1) {
+        themeFadeRaf = requestAnimationFrame(step);
+      } else {
+        themeFadeRaf = null;
+        if (clampedTarget === 0 && !themeAudio.paused) {
+          themeAudio.pause();
+          state.themePlaying = false;
+          updateThemeButtonText();
+        }
+        resolve();
+      }
+    };
+    themeFadeRaf = requestAnimationFrame(step);
+  });
+}
+
+function duckThemeForClipVideo(shouldDuck, durationMs) {
+  if (!themeAudio) return Promise.resolve();
+  if (shouldDuck) {
+    return fadeThemeVolumeTo(0, durationMs ?? 1150);
+  }
+  if (!state.themeUserPaused) {
+    themeAudio.muted = false;
+    if (themeAudio.paused) {
+      themeAudio.volume = Math.min(themeAudio.volume || 0, 0.02);
+    }
+    return themeAudio
       .play()
       .then(() => {
         state.themePlaying = true;
         updateThemeButtonText();
-        fadeThemeVolumeTo(0.72, 900);
+        return fadeThemeVolumeTo(0.78, durationMs ?? 1350);
       })
       .catch(() => {});
   }
+  return Promise.resolve();
 }
 
 function toggleThemeAudio() {
   if (!themeAudio) initOpeningThemeAudio();
-  if (state.themePlaying && (!themeAudio.paused || (ytThemeReady && ytThemePlayer?.getPlayerState?.() === 1))) {
+  if (state.themePlaying && !themeAudio.paused) {
     state.themeUserPaused = true;
-    fadeThemeVolumeTo(0, 350);
-    if (ytThemeReady && ytThemePlayer?.pauseVideo) {
+    fadeThemeVolumeTo(0, 300);
+  } else {
+    state.themeUserPaused = false;
+    themeAudio.muted = false;
+    if (themeAudio.currentTime < 0.2) {
       try {
-        ytThemePlayer.pauseVideo();
+        themeAudio.currentTime = 0;
       } catch {
         // ignore
       }
     }
-  } else {
-    state.themeUserPaused = false;
+    themeAudio.volume = 0.5;
     themeAudio
       .play()
       .then(() => {
         state.themePlaying = true;
         updateThemeButtonText();
-        fadeThemeVolumeTo(0.75, 600);
+        fadeThemeVolumeTo(0.8, 500);
       })
-      .catch(() => {
-        if (ytThemeReady && ytThemePlayer?.playVideo) {
-          ytThemePlayer.playVideo();
-          state.themePlaying = true;
-          updateThemeButtonText();
-        }
-      });
+      .catch(() => {});
   }
   updateThemeButtonText();
 }
@@ -277,9 +259,9 @@ function toggleThemeAudio() {
 function updateThemeButtonText() {
   const btn = document.getElementById('btn-theme-audio');
   if (!btn) return;
-  const isPlaying = state.themePlaying && !state.themeUserPaused;
+  const isPlaying = !state.themeUserPaused && (state.themePlaying || (themeAudio && !themeAudio.paused));
   btn.textContent = `♪ overmono — welcome to leonida: ${isPlaying ? 'playing' : 'paused'}`;
-  btn.classList.toggle('active', isPlaying);
+  btn.classList.toggle('active', Boolean(isPlaying));
 }
 
 function wait(ms) {
@@ -370,6 +352,14 @@ function renderApp() {
     if (state.viewMode === 'wheel' && state.activeSection !== null) {
       transitionToHomeWheel();
     } else {
+      activeCueToken++;
+      soundEngine.stopLeadInCrackle();
+      if (state.isVinylLoaded) {
+        state.isVinylLoaded = false;
+        state.isPlaying = false;
+        state.cuePhase = 'idle';
+        duckThemeForClipVideo(false, 1300);
+      }
       state.viewMode = 'wheel';
       state.activeSection = null;
       renderApp();
@@ -463,12 +453,26 @@ function stepCrateSelection(dir) {
   const total = state.vinyls.length;
   if (!total) return;
 
+  const wasLoaded = state.isVinylLoaded;
+  activeCueToken++;
+  soundEngine.stopLeadInCrackle();
+
   const oldVideo = getActiveVideoEl();
-  if (oldVideo) oldVideo.pause();
+  if (oldVideo) {
+    oldVideo.pause();
+    oldVideo.playbackRate = 1.0;
+    oldVideo.volume = 1.0;
+  }
 
   state.clipIndex = (state.clipIndex + dir + total) % total;
   state.isVinylLoaded = false;
   state.isPlaying = false;
+  state.cuePhase = 'idle';
+
+  if (wasLoaded) {
+    soundEngine.playNeedleLift();
+    duckThemeForClipVideo(false, 1250);
+  }
 
   updateCrateInPlace();
   syncTurntableMode();
@@ -477,12 +481,27 @@ function stepCrateSelection(dir) {
 function jumpToCrateIndex(idx) {
   const total = state.vinyls.length;
   if (!total) return;
+
+  const wasLoaded = state.isVinylLoaded;
+  activeCueToken++;
+  soundEngine.stopLeadInCrackle();
+
   const oldVideo = getActiveVideoEl();
-  if (oldVideo) oldVideo.pause();
+  if (oldVideo) {
+    oldVideo.pause();
+    oldVideo.playbackRate = 1.0;
+    oldVideo.volume = 1.0;
+  }
 
   state.clipIndex = ((idx % total) + total) % total;
   state.isVinylLoaded = false;
   state.isPlaying = false;
+  state.cuePhase = 'idle';
+
+  if (wasLoaded) {
+    soundEngine.playNeedleLift();
+    duckThemeForClipVideo(false, 1250);
+  }
 
   updateCrateInPlace();
   syncTurntableMode();
@@ -494,7 +513,8 @@ function syncTurntableMode() {
   wheelInstance.setMorphStage(3, {
     activeVinyl: activeClip,
     isVinylLoaded: state.isVinylLoaded,
-    isPlaying: state.isPlaying
+    isPlaying: state.isPlaying,
+    cuePhase: state.cuePhase
   });
 }
 
@@ -557,11 +577,25 @@ async function transitionToHomeWheel() {
   if (!workspace || !wheelHolder || !sectionHolder) return;
 
   const wasClips = state.activeSection === 'clips';
+  const wasLoaded = state.isVinylLoaded;
+  activeCueToken++;
+  soundEngine.stopLeadInCrackle();
+
   state.isTransitioning = true;
   const v = getActiveVideoEl();
-  if (v) v.pause();
+  if (v) {
+    v.pause();
+    v.playbackRate = 1.0;
+    v.volume = 1.0;
+  }
   state.isVinylLoaded = false;
   state.isPlaying = false;
+  state.cuePhase = 'idle';
+
+  if (wasLoaded || (themeAudio && themeAudio.paused && !state.themeUserPaused)) {
+    if (wasLoaded) soundEngine.playNeedleLift();
+    duckThemeForClipVideo(false, 1350);
+  }
 
   if (wasClips && wheelInstance) {
     workspace.classList.remove('clips-stage-3-docked');
@@ -633,37 +667,196 @@ function renderSectionIntoHolder(sectionHolder, sectionId) {
   });
 }
 
-function loadSelectedClipOntoTurntable() {
-  state.isVinylLoaded = true;
-  state.isPlaying = true;
-  duckThemeForClipVideo(true);
-  updateCrateInPlace();
-  syncTurntableMode();
-
-  const activeClip = state.vinyls[state.clipIndex];
-  const v = getActiveVideoEl();
-  if (v && activeClip) {
-    if (!v.src || !v.src.includes(activeClip.id)) {
-      v.src = activeClip.localUrl;
-    }
-    v.muted = state.isMuted;
-    v.currentTime = 0;
-    v.play().catch(() => {
-      v.muted = true;
-      state.isMuted = true;
-      v.play().catch(() => {});
-    });
-  }
+function enableAnalogVinylPitchMode(videoEl) {
+  if (!videoEl) return;
+  // Disable time-stretching pitch lock so motor spin-up & braking bend pitch + speed together like real 12" wax!
+  if ('preservesPitch' in videoEl) videoEl.preservesPitch = false;
+  if ('webkitPreservesPitch' in videoEl) videoEl.webkitPreservesPitch = false;
+  if ('mozPreservesPitch' in videoEl) videoEl.mozPreservesPitch = false;
 }
 
-function unloadClipFromTurntable() {
-  const v = getActiveVideoEl();
-  if (v) v.pause();
-  state.isVinylLoaded = false;
+function rampVideoMotor(videoEl, { fromRate, toRate, fromVol, toVol, durationMs, token }) {
+  if (!videoEl || durationMs <= 0) return Promise.resolve();
+  enableAnalogVinylPitchMode(videoEl);
+
+  const startTime = performance.now();
+  const isSpinUp = toRate >= fromRate;
+
+  return new Promise((resolve) => {
+    const tick = (now) => {
+      if (token !== activeCueToken) {
+        resolve(false);
+        return;
+      }
+      const p = Math.min(1, (now - startTime) / durationMs);
+      // Direct-drive torque curve on spin-up; smooth electronic motor brake curve on spin-down
+      const eased = isSpinUp ? 1 - Math.pow(1 - p, 2.35) : Math.pow(p, 1.45);
+
+      const nextRate = Math.max(0.12, Math.min(2.0, fromRate + (toRate - fromRate) * eased));
+      const nextVol = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * eased));
+
+      try {
+        videoEl.playbackRate = nextRate;
+      } catch {
+        // ignore if browser clamps extreme low rate
+      }
+      videoEl.volume = nextVol;
+
+      if (p < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        resolve(true);
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+async function loadSelectedClipOntoTurntable() {
+  const activeClip = state.vinyls[state.clipIndex];
+  if (!activeClip) return;
+
+  const token = ++activeCueToken;
+  soundEngine.stopLeadInCrackle();
+
+  // BEAT A (0ms): Fade Overmono smoothly out over ~1.15s while pulling 12" out of paper sleeve
+  state.isVinylLoaded = true;
   state.isPlaying = false;
-  duckThemeForClipVideo(false);
+  state.cuePhase = 'placing';
+
+  duckThemeForClipVideo(true, 1150);
+  soundEngine.playSleeveSlide(0.38);
+
+  const v = getActiveVideoEl();
+  if (v) {
+    v.pause();
+    if (!v.src || !v.src.includes(activeClip.id)) {
+      v.src = activeClip.localUrl;
+      v.load();
+    }
+    enableAnalogVinylPitchMode(v);
+    v.muted = state.isMuted;
+    v.volume = 0;
+    try {
+      v.currentTime = 0;
+    } catch {
+      // ignore if metadata still loading
+    }
+  }
+
   updateCrateInPlace();
   syncTurntableMode();
+
+  // BEAT B (460ms): Heavy 180g wax settles onto the rubber slipmat & brass center spindle
+  await wait(460);
+  if (token !== activeCueToken) return;
+  soundEngine.playPlatterSettle();
+
+  // BEAT C (860ms): Swing tonearm out over the outer lead-in rim while Overmono melts into silence
+  await wait(400);
+  if (token !== activeCueToken) return;
+  state.cuePhase = 'cueing';
+  soundEngine.playTonearmCueLever(true);
+  updateCrateInPlace();
+  syncTurntableMode();
+
+  // BEAT D (1240ms): Overmono is out — lower stylus into the lead-in groove (cartridge thump + warm crackle)
+  await wait(380);
+  if (token !== activeCueToken) return;
+  state.cuePhase = 'lead-in';
+  soundEngine.playNeedleDropAndLeadIn(0.86);
+  updateCrateInPlace();
+  syncTurntableMode();
+
+  // Let the stylus & warm vinyl dust crackle breathe for a natural beat before engaging platter torque
+  await wait(380);
+  if (token !== activeCueToken) return;
+
+  // BEAT E (1620ms -> 2160ms): Engage direct-drive motor START — pitch & platter accelerate 0 -> 33⅓ RPM!
+  state.cuePhase = 'spinning-up';
+  state.isPlaying = true;
+  soundEngine.playStartStopButton();
+  updateCrateInPlace();
+  syncTurntableMode();
+
+  const liveVideo = getActiveVideoEl();
+  if (liveVideo) {
+    enableAnalogVinylPitchMode(liveVideo);
+    liveVideo.muted = state.isMuted;
+    try {
+      liveVideo.playbackRate = 0.26;
+    } catch {
+      // ignore
+    }
+    liveVideo.volume = 0.18;
+
+    await liveVideo.play().catch(() => {
+      liveVideo.muted = true;
+      state.isMuted = true;
+      return liveVideo.play().catch(() => {});
+    });
+
+    if (token !== activeCueToken) return;
+
+    await rampVideoMotor(liveVideo, {
+      fromRate: 0.26,
+      toRate: 1.0,
+      fromVol: 0.18,
+      toVol: 1.0,
+      durationMs: 540,
+      token
+    });
+    if (token !== activeCueToken) return;
+
+    liveVideo.playbackRate = 1.0;
+    liveVideo.volume = 1.0;
+  }
+
+  state.cuePhase = 'playing';
+  updateCrateInPlace();
+  syncTurntableMode();
+}
+
+async function unloadClipFromTurntable() {
+  const token = ++activeCueToken;
+  soundEngine.stopLeadInCrackle();
+
+  const v = getActiveVideoEl();
+  if (v && !v.paused) {
+    state.isPlaying = false;
+    state.cuePhase = 'lifting';
+    soundEngine.playStartStopButton();
+    updateCrateInPlace();
+    syncTurntableMode();
+
+    await rampVideoMotor(v, {
+      fromRate: v.playbackRate || 1.0,
+      toRate: 0.24,
+      fromVol: v.volume ?? 1.0,
+      toVol: 0.06,
+      durationMs: 240,
+      token
+    });
+    if (token !== activeCueToken) return;
+  }
+
+  if (v) {
+    v.pause();
+    v.playbackRate = 1.0;
+    v.volume = 1.0;
+  }
+
+  soundEngine.playNeedleLift();
+  state.isVinylLoaded = false;
+  state.isPlaying = false;
+  state.cuePhase = 'idle';
+  updateCrateInPlace();
+  syncTurntableMode();
+
+  // Brief room breath after returning record to crate, then fade Overmono smoothly back in
+  await wait(280);
+  if (token !== activeCueToken) return;
+  duckThemeForClipVideo(false, 1350);
 }
 
 function scrubClipVideo(secondsDelta) {
@@ -672,18 +865,77 @@ function scrubClipVideo(secondsDelta) {
   v.currentTime = Math.max(0, Math.min(v.duration - 0.05, v.currentTime + secondsDelta));
 }
 
-function handlePlayPause() {
+async function handlePlayPause() {
+  // Ignore accidental second clicks while record is mid-placement / mid-cueing
+  if (['placing', 'cueing', 'lead-in', 'lifting'].includes(state.cuePhase)) {
+    return;
+  }
+
   const v = getActiveVideoEl();
   if (!v) return;
-  if (v.paused) {
-    v.play().catch(() => {});
+
+  const token = ++activeCueToken;
+  soundEngine.stopLeadInCrackle();
+
+  if (v.paused || !state.isPlaying) {
+    // Technics START: brief groove crackle + direct-drive motor torque spin-up
+    soundEngine.playStartStopButton();
+    soundEngine.playNeedleDropAndLeadIn(0.35);
     state.isPlaying = true;
+    state.cuePhase = 'spinning-up';
+    updateCrateInPlace();
+    syncTurntableMode();
+
+    enableAnalogVinylPitchMode(v);
+    try {
+      v.playbackRate = 0.28;
+    } catch {
+      // ignore
+    }
+    v.volume = 0.22;
+    await v.play().catch(() => {});
+    if (token !== activeCueToken) return;
+
+    await rampVideoMotor(v, {
+      fromRate: 0.28,
+      toRate: 1.0,
+      fromVol: 0.22,
+      toVol: 1.0,
+      durationMs: 440,
+      token
+    });
+    if (token !== activeCueToken) return;
+
+    v.playbackRate = 1.0;
+    v.volume = 1.0;
+    state.cuePhase = 'playing';
+    updateCrateInPlace();
+    syncTurntableMode();
   } else {
-    v.pause();
+    // Technics STOP: electronic motor brake spin-down
+    soundEngine.playStartStopButton();
     state.isPlaying = false;
+    state.cuePhase = 'braking';
+    updateCrateInPlace();
+    syncTurntableMode();
+
+    await rampVideoMotor(v, {
+      fromRate: v.playbackRate || 1.0,
+      toRate: 0.24,
+      fromVol: v.volume ?? 1.0,
+      toVol: 0.05,
+      durationMs: 310,
+      token
+    });
+    if (token !== activeCueToken) return;
+
+    v.pause();
+    v.playbackRate = 1.0;
+    v.volume = 1.0;
+    state.cuePhase = 'paused';
+    updateCrateInPlace();
+    syncTurntableMode();
   }
-  updateCrateInPlace();
-  syncTurntableMode();
 }
 
 /* ==========================================================================
@@ -747,7 +999,7 @@ function buildClipsHtml() {
   return `
     <div class="clips-crate-wrapper ${state.isVinylLoaded ? 'is-vinyl-pulled' : ''}" id="clips-crate-wrapper">
       <!-- 1A. Big Pulled-Up Video Stage (Expands when any Vinyl is Pulled Up from the Crate!) -->
-      <div class="pulled-vinyl-video-stage" id="pulled-vinyl-video-stage">
+      <div class="pulled-vinyl-video-stage" id="pulled-vinyl-video-stage" data-cue-state="playing">
         <div class="pulled-video-topbar">
           <span id="pulled-video-title">
             ● playing vinyl ${String(state.clipIndex + 1).padStart(2, '0')} // ${activeClip.blendSub} (${activeClip.bpm} BPM)
@@ -861,11 +1113,27 @@ function updateCrateInPlace() {
     wrapper.classList.toggle('is-vinyl-pulled', state.isVinylLoaded);
   }
 
+  const stageEl = document.getElementById('pulled-vinyl-video-stage');
+  if (stageEl) {
+    if (state.cuePhase === 'placing' || state.cuePhase === 'cueing') {
+      stageEl.dataset.cueState = 'cueing';
+    } else if (state.cuePhase === 'lead-in') {
+      stageEl.dataset.cueState = 'lead-in';
+    } else {
+      stageEl.dataset.cueState = 'playing';
+    }
+  }
+
+  const vinylNum = String(state.clipIndex + 1).padStart(2, '0');
   const pulledTitle = document.getElementById('pulled-video-title');
   if (pulledTitle) {
-    pulledTitle.textContent = `${
-      state.isPlaying ? '● playing' : 'paused'
-    } vinyl ${String(state.clipIndex + 1).padStart(2, '0')} // ${activeClip.blendSub} (${activeClip.bpm} BPM)`;
+    let statusPrefix = state.isPlaying ? '● playing' : 'paused';
+    if (state.cuePhase === 'placing') statusPrefix = '◌ placing on platter';
+    else if (state.cuePhase === 'cueing') statusPrefix = '◌ cueing tonearm';
+    else if (state.cuePhase === 'lead-in') statusPrefix = '◌ dropping stylus';
+    else if (state.cuePhase === 'spinning-up') statusPrefix = '◐ spinning up 33⅓ rpm';
+    else if (state.cuePhase === 'braking') statusPrefix = '◑ motor braking';
+    pulledTitle.textContent = `${statusPrefix} — vinyl ${vinylNum} // ${activeClip.blendSub} (${activeClip.bpm} BPM)`;
   }
 
   document.querySelectorAll('.vinyl-record-unit').forEach((unit) => {
@@ -924,6 +1192,16 @@ function updateCrateInPlace() {
   if (!state.isVinylLoaded) {
     if (timeEl) timeEl.textContent = 'scroll crate up/down to browse — click front vinyl to pull up big video';
     if (fillEl) fillEl.style.width = '0%';
+  } else if (timeEl) {
+    if (state.cuePhase === 'placing') {
+      timeEl.textContent = 'fading overmono — settling 12" vinyl onto slipmat...';
+    } else if (state.cuePhase === 'cueing') {
+      timeEl.textContent = 'swinging tonearm over outer lead-in groove...';
+    } else if (state.cuePhase === 'lead-in') {
+      timeEl.textContent = 'stylus down in lead-in groove — warm surface crackle...';
+    } else if (state.cuePhase === 'spinning-up') {
+      timeEl.textContent = 'engaging direct-drive motor — catching 33⅓ rpm quartz lock...';
+    }
   }
 }
 
@@ -1199,6 +1477,15 @@ function buildSetsHtml() {
 }
 
 function bindSetsEvents(scope) {
+  const setVid = scope.querySelector('.set-video-box video');
+  if (setVid) {
+    setVid.addEventListener('play', () => duckThemeForClipVideo(true, 950));
+    setVid.addEventListener('pause', () => {
+      if (!setVid.seeking) duckThemeForClipVideo(false, 1200);
+    });
+    setVid.addEventListener('ended', () => duckThemeForClipVideo(false, 1200));
+  }
+
   scope.querySelectorAll('[data-set-idx]').forEach((tab) => {
     tab.addEventListener('click', () => {
       state.setIndex = parseInt(tab.dataset.setIdx, 10);
