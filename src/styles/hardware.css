@@ -386,8 +386,16 @@ a {
   height: 205px;
 }
 
+/* Intermediate Cue Swing: Tonearm hovers above outer lead-in rim before dropping */
+.turntable-deck-chassis.morph-stage-2-cue .turntable-tonearm.tonearm-hover-rim {
+  transform: translateY(-2px) rotate(19deg);
+  transition: transform 0.44s var(--ease-silk);
+}
+
+/* Stylus Lowered Into Groove */
 .turntable-deck-chassis.morph-stage-2-cue .turntable-tonearm.tonearm-engaged {
-  transform: translateY(0) rotate(24deg);
+  transform: translateY(1px) rotate(24deg);
+  transition: transform 0.32s var(--ease-slow);
 }
 
 .tonearm-base {
@@ -858,6 +866,23 @@ a {
   height: 100%;
   object-fit: contain;
   display: block;
+  filter: brightness(1) contrast(1);
+  transform: scale(1);
+  transition:
+    filter 0.65s var(--ease-silk),
+    transform 0.65s var(--ease-silk),
+    opacity 0.45s var(--ease-silk);
+}
+
+/* Dimmed standby look while placing vinyl & dropping stylus onto lead-in groove */
+.pulled-vinyl-video-stage[data-cue-state="cueing"] .pulled-video-viewport video {
+  filter: brightness(0.38) contrast(1.06);
+  transform: scale(0.992);
+}
+
+.pulled-vinyl-video-stage[data-cue-state="lead-in"] .pulled-video-viewport video {
+  filter: brightness(0.62) contrast(1.03);
+  transform: scale(0.997);
 }
 
 /* Architectural Crate Box Rails (Front Lip + Angled Side Walls) */
