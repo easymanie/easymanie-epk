@@ -2,7 +2,9 @@
  * Web Audio API Hardware Acoustic Engine
  * Synthesizes:
  * 1. Classic 2004 iPod 1ms piezo click-wheel ticks when rotating menus/crates
- * 2. Mechanical vinyl spindle drop / thud + tonearm drop when loading/unloading a 12" record
+ * 2. Paper sleeve slide, heavy 180g platter settle, damped tonearm cue lever,
+ *    stylus needle drop + warm analog lead-in groove crackle & dust pops,
+ *    and Technics-style start/stop switch clicks
  * 3. Tactile switch click on buttons
  * 4. Realistic vinyl record scratch sound (filtered noise + pitch-bent resonant chirp)
  *    when scratching a gig video backwards and forwards on the turntable platter
@@ -12,9 +14,11 @@ class HardwareSoundEngine {
   constructor() {
     this.ctx = null;
     this.noiseBuffer = null;
+    this.crackleBuffer = null;
     this.enabled = true;
     this.lastTickTime = 0;
     this.lastScrubTime = 0;
+    this.activeLeadInNodes = null;
   }
 
   _ensureContext() {
@@ -29,9 +33,10 @@ class HardwareSoundEngine {
       this.ctx.resume().catch(() => {});
     }
     if (this.ctx && !this.noiseBuffer) {
-      // Pre-generate 0.5s pink-ish vinyl surface noise buffer for scratching
       const sr = this.ctx.sampleRate;
-      const len = Math.floor(sr * 0.5);
+
+      // 1. 0.8s pink-ish vinyl surface friction buffer for sleeve slide & scratching
+      const len = Math.floor(sr * 0.8);
       const buf = this.ctx.createBuffer(1, len, sr);
       const data = buf.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
@@ -43,13 +48,42 @@ class HardwareSoundEngine {
         data[i] = (b0 + b1 + b2 + white * 0.18) * 0.35;
       }
       this.noiseBuffer = buf;
+
+      // 2. 1.6s warm analog lead-in groove floor + sparse vinyl dust micro-crackles
+      const cLen = Math.floor(sr * 1.6);
+      const cBuf = this.ctx.createBuffer(1, cLen, sr);
+      const cData = cBuf.getChannelData(0);
+      let lp = 0;
+      for (let i = 0; i < cLen; i++) {
+        const white = Math.random() * 2 - 1;
+        lp = 0.92 * lp + 0.08 * white;
+        // Subtle warm groove hiss
+        let sample = lp * 0.16 + white * 0.022;
+        // Occasional warm vinyl dust pop / static tick
+        const r = Math.random();
+        if (r < 0.00045) {
+          // Medium warm crackle pop
+          const popAmp = (0.32 + Math.random() * 0.42) * (Math.random() < 0.5 ? 1 : -1);
+          sample += popAmp;
+          if (i + 1 < cLen) cData[i + 1] += popAmp * -0.45;
+        } else if (r < 0.0022) {
+          // Fine surface dust tick
+          sample += (Math.random() * 2 - 1) * 0.14;
+        }
+        cData[i] = Math.max(-0.95, Math.min(0.95, sample));
+      }
+      this.crackleBuffer = cBuf;
     }
     return this.ctx;
   }
 
   toggleMute() {
     this.enabled = !this.enabled;
-    if (this.enabled) this.playCuePadClick(1100);
+    if (!this.enabled) {
+      this.stopLeadInCrackle();
+    } else {
+      this.playCuePadClick(1100);
+    }
     return this.enabled;
   }
 
@@ -90,9 +124,89 @@ class HardwareSoundEngine {
   }
 
   /**
-   * Heavy analog thud + needle drop click when dropping a 12" vinyl onto the platter
+   * Soft paper inner-sleeve friction whisper when pulling a 12" vinyl out of the crate
    */
-  playVinylLoad(isLoad = true) {
+  playSleeveSlide(durationSec = 0.36) {
+    const ctx = this._ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(1.6, t);
+    filter.frequency.setValueAtTime(680, t);
+    filter.frequency.exponentialRampToValueAtTime(1420, t + durationSec * 0.55);
+    filter.frequency.exponentialRampToValueAtTime(540, t + durationSec);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.065, t + durationSec * 0.28);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + durationSec);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    src.start(t, Math.random() * 0.2);
+    src.stop(t + durationSec + 0.02);
+  }
+
+  /**
+   * Heavy 180g vinyl settling onto the rubber slipmat + brass center spindle click
+   */
+  playPlatterSettle() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+
+    // 1. Damped rubber slipmat low-end thump
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(128, t);
+    subOsc.frequency.exponentialRampToValueAtTime(34, t + 0.115);
+
+    subGain.gain.setValueAtTime(0.28, t);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.125);
+
+    subOsc.connect(subGain);
+    subGain.connect(ctx.destination);
+    subOsc.start(t);
+    subOsc.stop(t + 0.13);
+
+    // 2. Subtle center-hole spindle clink 26ms later
+    const pinOsc = ctx.createOscillator();
+    const pinFilter = ctx.createBiquadFilter();
+    const pinGain = ctx.createGain();
+
+    pinOsc.type = 'triangle';
+    pinOsc.frequency.setValueAtTime(2850, t + 0.026);
+    pinOsc.frequency.exponentialRampToValueAtTime(860, t + 0.042);
+
+    pinFilter.type = 'bandpass';
+    pinFilter.frequency.setValueAtTime(2400, t + 0.026);
+    pinFilter.Q.setValueAtTime(4.0, t + 0.026);
+
+    pinGain.gain.setValueAtTime(0.0001, t);
+    pinGain.gain.setValueAtTime(0.085, t + 0.026);
+    pinGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+
+    pinOsc.connect(pinFilter);
+    pinFilter.connect(pinGain);
+    pinGain.connect(ctx.destination);
+    pinOsc.start(t + 0.025);
+    pinOsc.stop(t + 0.048);
+  }
+
+  /**
+   * Damped mechanical cue-lever tick when swinging / cueing the tonearm over the rim
+   */
+  playTonearmCueLever(down = true) {
     const ctx = this._ensureContext();
     if (!ctx) return;
 
@@ -100,24 +214,178 @@ class HardwareSoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    osc.type = 'sine';
-    if (isLoad) {
-      osc.frequency.setValueAtTime(145, t);
-      osc.frequency.exponentialRampToValueAtTime(38, t + 0.09);
-    } else {
-      osc.frequency.setValueAtTime(65, t);
-      osc.frequency.exponentialRampToValueAtTime(170, t + 0.075);
-    }
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(down ? 1720 : 1340, t);
+    osc.frequency.exponentialRampToValueAtTime(down ? 520 : 880, t + 0.011);
 
-    gain.gain.setValueAtTime(0.26, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.013);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.1);
+    osc.stop(t + 0.015);
+  }
 
-    setTimeout(() => this.playWheelTick(2.5), 25);
+  stopLeadInCrackle() {
+    if (!this.activeLeadInNodes) return;
+    const { src, gain, ctx } = this.activeLeadInNodes;
+    this.activeLeadInNodes = null;
+    try {
+      const now = ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      src.stop(now + 0.09);
+    } catch {
+      // ignore already-stopped nodes
+    }
+  }
+
+  /**
+   * Authentic stylus cartridge touch-down onto the outer wax rim + warm lead-in groove crackle
+   */
+  playNeedleDropAndLeadIn(leadInDurationSec = 0.85) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    this.stopLeadInCrackle();
+    const t = ctx.currentTime;
+
+    // 1. Warm phono cartridge mechanical touch-down thud (resonates through stylus cantilever)
+    const thumpOsc = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thumpOsc.type = 'sine';
+    thumpOsc.frequency.setValueAtTime(96, t);
+    thumpOsc.frequency.exponentialRampToValueAtTime(29, t + 0.085);
+
+    thumpGain.gain.setValueAtTime(0.24, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(ctx.destination);
+    thumpOsc.start(t);
+    thumpOsc.stop(t + 0.1);
+
+    // 2. Tiny diamond-stylus groove contact transient pop
+    const popOsc = ctx.createOscillator();
+    const popGain = ctx.createGain();
+    popOsc.type = 'square';
+    popOsc.frequency.setValueAtTime(2350, t + 0.004);
+    popOsc.frequency.exponentialRampToValueAtTime(360, t + 0.014);
+
+    popGain.gain.setValueAtTime(0.075, t + 0.004);
+    popGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+
+    popOsc.connect(popGain);
+    popGain.connect(ctx.destination);
+    popOsc.start(t + 0.004);
+    popOsc.stop(t + 0.018);
+
+    // 3. Continuous warm analog vinyl lead-in surface hiss + dust micro-crackles
+    if (this.crackleBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.crackleBuffer;
+      src.loop = true;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(220, t);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(4800, t);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.16, t + 0.045);
+      gain.gain.setValueAtTime(0.15, t + Math.max(0.1, leadInDurationSec * 0.58));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + leadInDurationSec);
+
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(gain);
+      gain.connect(ctx.destination);
+
+      src.start(t + 0.01, Math.random() * 0.3);
+      src.stop(t + leadInDurationSec + 0.04);
+
+      const handle = { src, gain, ctx };
+      this.activeLeadInNodes = handle;
+      src.onended = () => {
+        if (this.activeLeadInNodes === handle) {
+          this.activeLeadInNodes = null;
+        }
+      };
+    }
+  }
+
+  /**
+   * Technics SL-1200 tactile metallic START/STOP button click
+   */
+  playStartStopButton() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(310, t);
+    bodyOsc.frequency.exponentialRampToValueAtTime(95, t + 0.022);
+    bodyGain.gain.setValueAtTime(0.14, t);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(t);
+    bodyOsc.stop(t + 0.026);
+
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'square';
+    clickOsc.frequency.setValueAtTime(1280, t);
+    clickOsc.frequency.exponentialRampToValueAtTime(380, t + 0.008);
+    clickGain.gain.setValueAtTime(0.08, t);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.009);
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(t);
+    clickOsc.stop(t + 0.01);
+  }
+
+  /**
+   * Stylus lift off the groove + return to tonearm rest
+   */
+  playNeedleLift() {
+    this.stopLeadInCrackle();
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(58, t);
+    osc.frequency.exponentialRampToValueAtTime(165, t + 0.055);
+    gain.gain.setValueAtTime(0.16, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.065);
+
+    setTimeout(() => this.playTonearmCueLever(false), 38);
+  }
+
+  /**
+   * Heavy analog thud + needle drop click (used for morph Beat 1 & mixer deck load)
+   */
+  playVinylLoad(isLoad = true) {
+    if (isLoad) {
+      this.playPlatterSettle();
+    } else {
+      this.playNeedleLift();
+    }
   }
 
   playCuePadClick(pitch = 880) {
