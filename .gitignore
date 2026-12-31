@@ -7,4 +7,7 @@ public/media/videos/*.mp4
 public/media/photos/*.jpg
 public/media/photos/*.webp
 !public/media/.gitkeep
-!public/media/welcome-to-leonida.m4a
+public/media/welcome-to-leonida.m4a
+public/media/posters/
+public/media/scratch-audio/
+__pycache__/
