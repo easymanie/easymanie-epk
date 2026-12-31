@@ -11,10 +11,24 @@ export const ARTIST_PROFILE = {
   modelCode: 'EPK-01 // CDJ-IPOD HYBRID',
   tagline: 'FAST-PACED. SPUNKY. ABSOLUTELY GIVEN TO THE RHYTHM.',
   subTagline: 'High-voltage club selections & three-continent blends — energetic without needing drugs.',
+  aboutLead: "Hi, I'm Pranav, and I spin the decks as easymanie.",
   manifesto: [
-    "easymanie doesn't play background music. Operating out of Bangalore's sweatboxes and late-night rooms, every set is built on velocity, percussive pocket, and fearless collision — threading UK bass weight, 140 breaks, speed garage, Amapiano log-drums, and razor-sharp Desi flips into a single continuous kinetic surge.",
-    "Inspired equally by the tactile immediacy of the 2004 click-wheel iPod and the muscle memory of a Pioneer CDJ jog wheel, easymanie treats the booth like a live instrument: quick-cut transitions, reload-worthy blends, and zero filler."
+    'My sound is shaped most by two factors. First is the hip-hop and R&B of the 2010s. I spent an unhealthy amount of time digging deep into these genres as a late teen. It provided important color to my time in college in Delhi.',
+    'Which leads me to the second factor: my time spent in Delhi-NCR, first as a student, and then in my first job.',
+    'I was exposed to the energy of Delhi through a variety of ways. Be it the city\'s weddings and carefree house parties with lots of alcohol, Punjabi music and Bollywood. Or be it Delhi\'s hip-hop scene, which I began engaging with by attending as many gigs as I could, and then eventually writing about the scene on my blog, <a class="about-inline-link" href="https://www.thehotchips.com/p/return-to-home-bass-1?utm_source=publication-search" target="_blank" rel="noopener">Hot Chips ↗</a>.',
+    'It was in this time that I also began attending more electronic music gigs. This one is from Nash\'s Boiler Room set in Gurgaon in 2023 — I had the time of my life, but I didn\'t consider DJing until 5 months after witnessing this. Listening to rap and grime drew me to the new worlds of dubstep and UK garage.',
+    'There were three sets I saw that completely changed how I looked at music and set the direction I wanted to follow as a budding DJ: <a class="about-inline-link" href="https://www.youtube.com/watch?v=xzslCYWOH6M" target="_blank" rel="noopener">Kenny Beats ↗</a>, <a class="about-inline-link" href="https://www.youtube.com/watch?v=SQafz5PSEjA" target="_blank" rel="noopener">Karan Kanchan ↗</a>, and <a class="about-inline-link" href="https://www.youtube.com/watch?v=_PjxdLrMGGM" target="_blank" rel="noopener">OG Shez ↗</a>.',
+    'I began with mainstream music, only to eventually find my way into the underground. I enjoy blurring the lines between the two, while adding a desi twist here and there. I love playing all sorts of genres — from amapiano, to Tamil hits, to movie soundtracks, to drum-n-bass. But my biggest love lies in the intersection of the low end and hip-hop. I also never lost sight of the fact that I only became a DJ because I wrote about music first. Here\'s my two cents on <a class="about-inline-link" href="https://www.thehotchips.com/p/how-the-tables-turn?utm_source=publication-search" target="_blank" rel="noopener">what that transition feels like ↗</a>.',
+    "Since then, I've shared lineups with Tapan Raj (of MIDIval Punditz), The Untitled One, Rasa, Bamboy, shared a stage with Dhanji, played for boh!b's desi party Besharam, and more. I've played gigs across hip-hop, dubstep, R&B, drum-n-bass, pop, desi (that's not just Bollywood), and often some combination of all of them."
   ],
+  aboutMedia: {
+    nashBoilerRoom: {
+      id: '1EyTUAh1yXXONwxG_wEFumWcLSRCoTQ6T',
+      localUrl: './public/media/videos/nash-boiler-room.mp4',
+      driveUrl: 'https://drive.google.com/file/d/1EyTUAh1yXXONwxG_wEFumWcLSRCoTQ6T/view?ts=6b35edc0',
+      caption: '03 // nash — boiler room (archive clip)'
+    }
+  },
   stats: [
     { label: 'HOME BASE', value: 'BLR // IND' },
     { label: 'OPERATING TEMPO', value: '114 – 160 BPM' },
@@ -22,7 +36,9 @@ export const ARTIST_PROFILE = {
     { label: 'STATE', value: '100% RHYTHM-DRIVEN' }
   ],
   socials: {
-    instagram: 'https://instagram.com/easymanie',
+    blog: 'https://www.thehotchips.com/p/return-to-home-bass-1?utm_source=publication-search',
+    instagram: 'https://instagram.com/easymaniesniper',
+    youtube: 'https://www.youtube.com/playlist?list=PLdpIfdSb09_geYXGK7XT4AfxN1UWXg3T0',
     spotify: 'https://open.spotify.com',
     drivePressKit: 'https://drive.google.com/drive/folders/1tq5MIzCrCQqvSyd9xcdGNb0ChxdVABAW?usp=sharing',
     bookingEmail: 'mailto:pranav.manie@gmail.com?subject=Booking%20Inquiry%20%E2%80%94%20easymanie'
