@@ -19,6 +19,8 @@ class HardwareSoundEngine {
     this.lastTickTime = 0;
     this.lastScrubTime = 0;
     this.activeLeadInNodes = null;
+    this.scratchBuffers = new Map();
+    this.scratchLoadingUrls = new Set();
   }
 
   _ensureContext() {
@@ -410,12 +412,111 @@ class HardwareSoundEngine {
   }
 
   /**
+   * Decodes and caches both forward and time-reversed AudioBuffers for a gig video URL
+   * so platter scratching plays the real track audio forward AND backward!
+   */
+  async preloadTrackScratchBuffer(url) {
+    if (!url || this.scratchBuffers.has(url) || this.scratchLoadingUrls.has(url)) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    this.scratchLoadingUrls.add(url);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const arr = await res.arrayBuffer();
+      const forward = await ctx.decodeAudioData(arr);
+      const reverse = ctx.createBuffer(forward.numberOfChannels, forward.length, forward.sampleRate);
+      for (let ch = 0; ch < forward.numberOfChannels; ch++) {
+        const srcData = forward.getChannelData(ch);
+        const dstData = reverse.getChannelData(ch);
+        const len = srcData.length;
+        for (let i = 0; i < len; i++) {
+          dstData[i] = srcData[len - 1 - i];
+        }
+      }
+      this.scratchBuffers.set(url, {
+        forward,
+        reverse,
+        duration: forward.duration
+      });
+      // Decoded audio is tens of MB per clip, so keep only the most recent few
+      while (this.scratchBuffers.size > 4) {
+        this.scratchBuffers.delete(this.scratchBuffers.keys().next().value);
+      }
+    } catch {
+      // Fallback to synthetic vinyl scrub grain if audio decode fails
+    } finally {
+      this.scratchLoadingUrls.delete(url);
+    }
+  }
+
+  /**
+   * Plays a pitch-bent forward or time-reversed grain from the actual video's audio buffer
+   * at `currentTimeSec` when scratching the turntable platter!
+   */
+  playRealAudioScratch(url, currentTimeSec, secondsDelta, angularDelta = 0, isMuted = false) {
+    const entry = url ? this.scratchBuffers.get(url) : null;
+    if (!entry || isMuted) {
+      this.playVinylScrubGrain(angularDelta, 1.0);
+      return;
+    }
+
+    const now = performance.now();
+    if (now - this.lastScrubTime < 18) return;
+    this.lastScrubTime = now;
+
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const isReverse = secondsDelta < 0 || angularDelta < 0;
+    const buf = isReverse ? entry.reverse : entry.forward;
+    const dur = entry.duration;
+    if (!buf || dur <= 0.1) return;
+
+    const clampedTime = Math.max(0.02, Math.min(dur - 0.08, currentTimeSec));
+    const offset = isReverse ? Math.max(0.02, dur - clampedTime) : clampedTime;
+    const rate = Math.max(0.42, Math.min(2.35, Math.abs(angularDelta) * 0.18 + 0.55));
+    const grainDur = 0.085;
+    const t = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(rate, t);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1150 + rate * 450, t);
+    filter.Q.setValueAtTime(0.85, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.88, t + 0.016);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + grainDur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    try {
+      src.start(t, offset, grainDur + 0.02);
+      src.stop(t + grainDur + 0.025);
+    } catch {
+      // ignore boundary seek
+    }
+
+    this.playVinylScrubGrain(angularDelta, 0.32, true);
+  }
+
+  /**
    * Realistic vinyl record scratch grain when scratching backwards or forwards on the platter
    */
-  playVinylScrubGrain(angularDelta = 0) {
-    const now = performance.now();
-    if (now - this.lastScrubTime < 22) return;
-    this.lastScrubTime = now;
+  playVinylScrubGrain(angularDelta = 0, gainScale = 1.0, skipThrottle = false) {
+    if (!skipThrottle) {
+      const now = performance.now();
+      if (now - this.lastScrubTime < 22) return;
+      this.lastScrubTime = now;
+    }
 
     const ctx = this._ensureContext();
     if (!ctx) return;
@@ -432,7 +533,7 @@ class HardwareSoundEngine {
     osc.frequency.setValueAtTime(startFreq, t);
     osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.032);
 
-    oscGain.gain.setValueAtTime(0.038, t);
+    oscGain.gain.setValueAtTime(0.038 * gainScale, t);
     oscGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
     osc.connect(oscGain);
     oscGain.connect(ctx.destination);
@@ -449,7 +550,7 @@ class HardwareSoundEngine {
       filter.Q.setValueAtTime(2.4, t);
 
       const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.06, t);
+      nGain.gain.setValueAtTime(0.06 * gainScale, t);
       nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
 
       noise.connect(filter);
