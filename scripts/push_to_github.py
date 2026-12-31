@@ -6,12 +6,15 @@ directly to your personal GitHub repository over HTTPS using only Python 3's sta
 (no `git` CLI required!).
 
 Usage:
-  GITHUB_TOKEN=ghp_your_token GITHUB_REPO=your_username/easymanie-epk python3 scripts/push_to_github.py
+  GITHUB_REPO=your_username/easymanie-epk python3 scripts/push_to_github.py
+  (you will be prompted for the token)
 """
 import base64
+import getpass
 import json
 import os
 import ssl
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,17 +27,21 @@ BRANCH = os.environ.get("GITHUB_BRANCH", "main").strip()
 SKIP_DIRS = {"node_modules", "dist", ".git", "__pycache__"}
 SKIP_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv"}
 
+# Ask for the token without echoing it, so it never lands in shell history.
+if GITHUB_REPO and not GITHUB_TOKEN and sys.stdin.isatty():
+    GITHUB_TOKEN = getpass.getpass("GitHub token (hidden): ").strip()
+
 if not GITHUB_TOKEN or not GITHUB_REPO:
     print("\n========================================================")
     print(" easymanie — Zero-Git Python GitHub Uploader")
     print("========================================================")
     print("Usage:")
-    print("  GITHUB_TOKEN=ghp_xxx GITHUB_REPO=username/repo python3 scripts/push_to_github.py\n")
+    print("  GITHUB_REPO=username/repo python3 scripts/push_to_github.py  (prompts for the token)\n")
     print("Or simply upload `/home/pranav.manie/Downloads/easymanie-epk-git-ready.zip`")
     print("via GitHub's web interface (Add file -> Upload files)!\n")
     raise SystemExit(0)
 
-ctx = ssl._create_unverified_context()
+ctx = ssl.create_default_context()
 
 
 def gh_request(method: str, path: str, payload=None):
@@ -66,12 +73,12 @@ def collect_files():
         if rel.name in {".env", ".env.local", ".DS_Store"}:
             continue
         # Skip cached media binaries in public/media/videos and public/media/photos,
-        # but include public/media/welcome-to-leonida.m4a and .gitkeep
+        # and the opening track (not ours to publish); include only .gitkeep
         if (
             len(rel.parts) >= 2
             and rel.parts[0] == "public"
             and rel.parts[1] == "media"
-            and rel.name not in {".gitkeep", "welcome-to-leonida.m4a"}
+            and rel.name != ".gitkeep"
         ):
             continue
         if path.suffix.lower() in SKIP_EXTENSIONS:
