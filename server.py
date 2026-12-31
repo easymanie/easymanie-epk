@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -29,6 +29,8 @@ sys.path.insert(0, str(ROOT_DIR / "scripts"))
 from sync_drive import sync_drive  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "5173"))
+# This machine only by default. Use HOST=0.0.0.0 to open the site on other devices on your network.
+HOST = os.environ.get("HOST", "127.0.0.1")
 SPOTIFY_REDIRECT_URI = f"http://127.0.0.1:{PORT}/callback"
 SPOTIFY_AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"
@@ -177,11 +179,31 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT_DIR), **kwargs)
 
+    def translate_path(self, path):
+        """Serve only the site itself, never .env, server code or scripts."""
+        resolved = Path(super().translate_path(path)).resolve()
+        if resolved == ROOT_DIR:
+            return str(ROOT_DIR / "index.html")
+        try:
+            parts = resolved.relative_to(ROOT_DIR).parts
+        except ValueError:
+            parts = ()
+        allowed = parts == ("index.html",) or (parts and parts[0] in {"src", "public"})
+        if not allowed or any(p.startswith(".") for p in parts):
+            return str(ROOT_DIR / "public" / "__not_served__")
+        return str(resolved)
+
+    def list_directory(self, path):
+        self.send_error(404, "File not found")
+        return None
+
     def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Permissions-Policy", 'autoplay=(self "*")')
-        if not self.path.endswith((".mp4", ".m4a", ".woff2", ".ttf", ".jpg")):
+        clean_path = urlparse(self.path).path.lower()
+        if clean_path.endswith((".mp4", ".m4a", ".woff2", ".ttf", ".jpg", ".zip")):
+            self.send_header("Cache-Control", "public, max-age=3600")
+        else:
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         super().end_headers()
 
@@ -545,7 +567,8 @@ if __name__ == "__main__":
     print(f" Local URL:        http://127.0.0.1:{PORT}")
     print(f" Spotify Callback: {SPOTIFY_REDIRECT_URI}")
     print(f"========================================================\n")
-    server = HTTPServer(("0.0.0.0", PORT), RangeAndSyncHandler)
+    ThreadingHTTPServer.daemon_threads = True
+    server = ThreadingHTTPServer((HOST, PORT), RangeAndSyncHandler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
