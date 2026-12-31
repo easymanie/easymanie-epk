@@ -46,7 +46,14 @@ export class VinylTurntableDeck {
     this.angle = initialIndex * 90;
     this.isWheeling = false;
     this.prevDragAngle = null;
+    this.activePointerId = null;
+    this.hasPointerCapture = false;
     this.lastInteractionTime = 0;
+    this.lastMoveTime = 0;
+    this.angularVelocity = 0;
+    this.dragAccumDeg = 0;
+    this.suppressNextClick = false;
+    this.microTickAccum = 0;
     this.crateNotchAccum = 0;
 
     // Turntable & analog cue state
@@ -143,11 +150,20 @@ export class VinylTurntableDeck {
     this.numBtns = Array.from(this.container.querySelectorAll('.wheel-num-btn'));
   }
 
-  getPointerAngle(clientX, clientY) {
+  getPointerPolar(clientX, clientY) {
     const rect = this.wheelEl.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    return {
+      angle: Math.atan2(dy, dx) * (180 / Math.PI),
+      radius: Math.hypot(dx, dy)
+    };
+  }
+
+  getPointerAngle(clientX, clientY) {
+    return this.getPointerPolar(clientX, clientY).angle;
   }
 
   shortestAngleDelta(delta) {
@@ -162,6 +178,10 @@ export class VinylTurntableDeck {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.mode !== 'wheel') return;
+        if (this.suppressNextClick) {
+          this.suppressNextClick = false;
+          return;
+        }
         const idx = parseInt(btn.dataset.wheelIdx, 10);
         soundEngine.playCuePadClick(780);
         if (this.activeIndex === idx) {
@@ -179,46 +199,90 @@ export class VinylTurntableDeck {
       this.onCenterPress?.(this.activeIndex);
     });
 
-    const onPointerDown = (e) => {
-      if (e.target.closest('.wheel-num-btn')) return;
+    this._onPointerDown = (e) => {
       if (this.mode === 'wheel' && e.target.closest('#wheel-center-btn')) return;
+      const now = performance.now();
       this.isWheeling = true;
-      this.lastInteractionTime = performance.now();
+      this.activePointerId = e.pointerId ?? null;
+      this.hasPointerCapture = false;
+      this.dragAccumDeg = 0;
+      this.suppressNextClick = false;
+      this.angularVelocity = 0;
+      this.microTickAccum = 0;
+      this.lastMoveTime = now;
+      this.lastInteractionTime = now;
       this.wheelEl.classList.add('is-wheeling');
       this.prevDragAngle = this.getPointerAngle(e.clientX, e.clientY);
       this.crateNotchAccum = 0;
-      if (this.wheelEl.setPointerCapture && e.pointerId !== undefined) {
+    };
+
+    this._onPointerMove = (e) => {
+      if (!this.isWheeling || this.prevDragAngle === null) return;
+      const now = performance.now();
+      const { angle: cur, radius } = this.getPointerPolar(e.clientX, e.clientY);
+      if (radius < 24) {
+        this.prevDragAngle = cur;
+        this.lastMoveTime = now;
+        return;
+      }
+
+      const delta = this.shortestAngleDelta(cur - this.prevDragAngle);
+      const dt = Math.max(0.008, (now - this.lastMoveTime) / 1000);
+      this.prevDragAngle = cur;
+      this.lastMoveTime = now;
+      this.lastInteractionTime = now;
+
+      this.dragAccumDeg += Math.abs(delta);
+      if (this.dragAccumDeg >= 5) {
+        this.suppressNextClick = true;
+        if (!this.hasPointerCapture && this.wheelEl.setPointerCapture && this.activePointerId !== null) {
+          try {
+            this.wheelEl.setPointerCapture(this.activePointerId);
+            this.hasPointerCapture = true;
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      const instVel = Math.max(-720, Math.min(720, delta / dt));
+      this.angularVelocity = this.angularVelocity * 0.55 + instVel * 0.45;
+      this.applyAngleDelta(delta);
+    };
+
+    this._onPointerUp = () => {
+      if (!this.isWheeling) return;
+      const now = performance.now();
+      this.isWheeling = false;
+      this.prevDragAngle = null;
+      if (this.hasPointerCapture && this.wheelEl.releasePointerCapture && this.activePointerId !== null) {
         try {
-          this.wheelEl.setPointerCapture(e.pointerId);
+          this.wheelEl.releasePointerCapture(this.activePointerId);
         } catch {
           // ignore
         }
       }
-    };
-
-    const onPointerMove = (e) => {
-      if (!this.isWheeling || this.prevDragAngle === null) return;
-      const cur = this.getPointerAngle(e.clientX, e.clientY);
-      const delta = this.shortestAngleDelta(cur - this.prevDragAngle);
-      this.prevDragAngle = cur;
-      this.lastInteractionTime = performance.now();
-      this.applyAngleDelta(delta);
-    };
-
-    const onPointerUp = () => {
-      if (!this.isWheeling) return;
-      this.isWheeling = false;
-      this.prevDragAngle = null;
-      this.lastInteractionTime = performance.now();
+      this.activePointerId = null;
+      this.hasPointerCapture = false;
+      this.lastInteractionTime = now;
       this.wheelEl.classList.remove('is-wheeling');
+      if (now - this.lastMoveTime > 90) {
+        this.angularVelocity = 0;
+      }
+      if (this.suppressNextClick) {
+        setTimeout(() => {
+          this.suppressNextClick = false;
+        }, 0);
+      }
       if (this.mode === 'turntable' && this.isVinylLoaded) {
         this.onVinylScratchEnd?.();
       }
     };
 
-    this.wheelEl.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    this.wheelEl.addEventListener('pointerdown', this._onPointerDown);
+    window.addEventListener('pointermove', this._onPointerMove);
+    window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
 
     this.wheelEl.addEventListener(
       'wheel',
@@ -226,7 +290,8 @@ export class VinylTurntableDeck {
         e.preventDefault();
         this.lastInteractionTime = performance.now();
         const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        const deltaDeg = Math.max(-28, Math.min(28, raw * 0.42));
+        const deltaDeg = Math.max(-42, Math.min(42, raw * 0.78));
+        this.angularVelocity = Math.max(-420, Math.min(420, deltaDeg * 6));
         this.applyAngleDelta(deltaDeg);
       },
       { passive: false }
@@ -242,14 +307,20 @@ export class VinylTurntableDeck {
       const nextIndex = Math.floor(((this.angle + 45) % 360) / 90);
       if (nextIndex !== this.activeIndex) {
         this.activeIndex = nextIndex;
+        this.microTickAccum = 0;
         soundEngine.playWheelTick(1.4);
         this.updateUI(true);
         this.onQuadrantChange?.(this.activeIndex);
+      } else {
+        this.microTickAccum += Math.abs(deltaDeg);
+        if (this.microTickAccum >= 15) {
+          this.microTickAccum %= 15;
+          soundEngine.playWheelTick(0.65);
+        }
       }
     } else {
       if (this.isVinylLoaded) {
         const secondsDelta = (deltaDeg / 360) * 5.2;
-        soundEngine.playVinylScrubGrain(deltaDeg);
         this.onVinylScratch?.(secondsDelta, deltaDeg);
         this.captionEl.textContent = deltaDeg >= 0 ? 'scratching fwd ››' : '‹‹ scratching back';
       } else {
@@ -275,6 +346,7 @@ export class VinylTurntableDeck {
   ) {
     this.morphStage = stage;
     this.mode = stage === 0 ? 'wheel' : 'turntable';
+    this.angularVelocity = 0;
     if (activeVinyl !== null) this.activeVinyl = activeVinyl;
     this.isVinylLoaded = Boolean(isVinylLoaded);
     this.isPlaying = Boolean(isPlaying);
@@ -394,6 +466,7 @@ export class VinylTurntableDeck {
     const changed = idx !== this.activeIndex;
     this.activeIndex = idx;
     this.angle = idx * 90;
+    this.angularVelocity = 0;
     this.renderRotationTransform();
     this.updateUI(changed);
   }
@@ -440,15 +513,22 @@ export class VinylTurntableDeck {
       this.lastFrameTime = now;
 
       if (this.mode === 'wheel') {
-        if (!this.isWheeling && now - this.lastInteractionTime > 220) {
-          const targetAngle = this.activeIndex * 90;
-          const diff = this.shortestAngleDelta(targetAngle - this.angle);
-          if (Math.abs(diff) > 0.15) {
-            this.angle = ((this.angle + diff * 0.16) % 360 + 360) % 360;
-            this.renderRotationTransform();
-          } else if (Math.abs(diff) > 0.001) {
-            this.angle = targetAngle;
-            this.renderRotationTransform();
+        if (!this.isWheeling) {
+          if (Math.abs(this.angularVelocity) > 12) {
+            this.applyAngleDelta(this.angularVelocity * dt);
+            this.angularVelocity *= Math.pow(0.04, dt);
+            this.lastInteractionTime = now;
+          } else if (now - this.lastInteractionTime > 450) {
+            this.angularVelocity = 0;
+            const targetAngle = this.activeIndex * 90;
+            const diff = this.shortestAngleDelta(targetAngle - this.angle);
+            if (Math.abs(diff) > 0.15) {
+              this.angle = ((this.angle + diff * 0.14) % 360 + 360) % 360;
+              this.renderRotationTransform();
+            } else if (Math.abs(diff) > 0.001) {
+              this.angle = targetAngle;
+              this.renderRotationTransform();
+            }
           }
         }
       } else if (this.mode === 'turntable') {
@@ -485,5 +565,10 @@ export class VinylTurntableDeck {
 
   destroy() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    if (this._onPointerMove) window.removeEventListener('pointermove', this._onPointerMove);
+    if (this._onPointerUp) {
+      window.removeEventListener('pointerup', this._onPointerUp);
+      window.removeEventListener('pointercancel', this._onPointerUp);
+    }
   }
 }
