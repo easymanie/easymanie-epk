@@ -73,15 +73,69 @@ let wheelInstance = null;
 let themeAudio = null;
 let themeFadeRaf = null;
 let themeUnlockBound = false;
+let themeIsDucked = false;
+let themeWatchdogBound = false;
 let activeCueToken = 0;
+let aboutVideoObserver = null;
+let aboutChoreoTimers = [];
+let scratchMuteTimer = null;
+
+function isOtherMediaActivelyPlaying() {
+  if (state.isVinylLoaded) return true;
+  const nashVideo = document.getElementById('about-nash-video');
+  if (nashVideo && !nashVideo.paused) return true;
+  const setVid = document.getElementById('active-set-video');
+  if (setVid && !setVid.paused) return true;
+  return false;
+}
+
+function attachThemeAudioWatchdog() {
+  if (!themeAudio || themeWatchdogBound) return;
+  themeWatchdogBound = true;
+
+  themeAudio.addEventListener('timeupdate', () => {
+    updateThemeButtonText();
+  });
+
+  themeAudio.addEventListener('ended', () => {
+    if (!state.themeUserPaused && !themeIsDucked && !isOtherMediaActivelyPlaying()) {
+      themeAudio.currentTime = 0;
+      themeAudio.play().catch(() => {});
+    }
+  });
+
+  const recoverIfStalled = () => {
+    if (state.themeUserPaused || themeIsDucked || isOtherMediaActivelyPlaying()) return;
+    if (themeAudio.paused || themeAudio.readyState < 3) {
+      const savedTime = themeAudio.currentTime;
+      themeAudio.play().catch(() => {
+        try {
+          themeAudio.currentTime = Math.max(0, savedTime - 0.05);
+          themeAudio.play().catch(() => {});
+        } catch {
+          // ignore
+        }
+      });
+    }
+  };
+
+  themeAudio.addEventListener('stalled', recoverIfStalled);
+  themeAudio.addEventListener('waiting', recoverIfStalled);
+  themeAudio.addEventListener('suspend', () => {
+    if (!state.themeUserPaused && !themeIsDucked && !isOtherMediaActivelyPlaying() && themeAudio.paused) {
+      themeAudio.play().catch(() => {});
+    }
+  });
+}
 
 function initOpeningThemeAudio() {
   if (!themeAudio) {
     themeAudio =
-      document.getElementById('theme-audio') || new Audio('./public/media/welcome-to-leonida.m4a?v=10');
+      document.getElementById('theme-audio') || new Audio('./public/media/welcome-to-leonida.m4a?v=14');
     themeAudio.loop = true;
     themeAudio.preload = 'auto';
   }
+  attachThemeAudioWatchdog();
 
   let hasStartedFromZero = false;
 
@@ -208,6 +262,7 @@ function fadeThemeVolumeTo(targetVol, durationMs = 1000) {
 
 function duckThemeForClipVideo(shouldDuck, durationMs) {
   if (!themeAudio) return Promise.resolve();
+  themeIsDucked = Boolean(shouldDuck);
   if (shouldDuck) {
     return fadeThemeVolumeTo(0, durationMs ?? 1150);
   }
@@ -221,7 +276,7 @@ function duckThemeForClipVideo(shouldDuck, durationMs) {
       .then(() => {
         state.themePlaying = true;
         updateThemeButtonText();
-        return fadeThemeVolumeTo(0.78, durationMs ?? 1350);
+        return fadeThemeVolumeTo(0.84, durationMs ?? 1350);
       })
       .catch(() => {});
   }
@@ -235,6 +290,7 @@ function toggleThemeAudio() {
     fadeThemeVolumeTo(0, 300);
   } else {
     state.themeUserPaused = false;
+    themeIsDucked = false;
     themeAudio.muted = false;
     if (themeAudio.currentTime < 0.2) {
       try {
@@ -249,7 +305,7 @@ function toggleThemeAudio() {
       .then(() => {
         state.themePlaying = true;
         updateThemeButtonText();
-        fadeThemeVolumeTo(0.8, 500);
+        fadeThemeVolumeTo(0.84, 500);
       })
       .catch(() => {});
   }
@@ -260,7 +316,12 @@ function updateThemeButtonText() {
   const btn = document.getElementById('btn-theme-audio');
   if (!btn) return;
   const isPlaying = !state.themeUserPaused && (state.themePlaying || (themeAudio && !themeAudio.paused));
-  btn.textContent = `♪ overmono — welcome to leonida: ${isPlaying ? 'playing' : 'paused'}`;
+  if (isPlaying && themeAudio && Number.isFinite(themeAudio.currentTime) && themeAudio.currentTime > 0.1) {
+    const dur = Number.isFinite(themeAudio.duration) && themeAudio.duration > 0 ? themeAudio.duration : 180;
+    btn.textContent = `♪ overmono — welcome to leonida: ${formatTime(themeAudio.currentTime)} / ${formatTime(dur)}`;
+  } else {
+    btn.textContent = `♪ overmono — welcome to leonida: ${isPlaying ? 'playing' : 'paused'}`;
+  }
   btn.classList.toggle('active', Boolean(isPlaying));
 }
 
@@ -436,10 +497,15 @@ function setupPersistentWorkspace(stageMount) {
         stepCrateSelection(dir);
       }
     },
-    onVinylScratch: (secondsDelta) => {
-      scrubClipVideo(secondsDelta);
+    onVinylScratch: (secondsDelta, deltaDeg) => {
+      scrubClipVideo(secondsDelta, deltaDeg);
     },
     onVinylScratchEnd: () => {
+      const v = getActiveVideoEl();
+      if (v && state.isPlaying && v.paused) {
+        v.volume = 1.0;
+        v.play().catch(() => {});
+      }
       syncTurntableMode();
     }
   });
@@ -561,8 +627,8 @@ async function transitionToSection(sectionId) {
     wheelHolder.classList.add('phased-out');
     await wait(340);
 
-    renderSectionIntoHolder(sectionHolder, sectionId);
     workspace.classList.add('solo-section-open');
+    renderSectionIntoHolder(sectionHolder, sectionId);
     await wait(550);
 
     state.isTransitioning = false;
@@ -588,6 +654,16 @@ async function transitionToHomeWheel() {
     v.playbackRate = 1.0;
     v.volume = 1.0;
   }
+  const nashVideo = document.getElementById('about-nash-video');
+  if (nashVideo) {
+    nashVideo.pause();
+  }
+  if (aboutVideoObserver) {
+    aboutVideoObserver.disconnect();
+    aboutVideoObserver = null;
+  }
+  aboutChoreoTimers.forEach((t) => clearTimeout(t));
+  aboutChoreoTimers = [];
   state.isVinylLoaded = false;
   state.isPlaying = false;
   state.cuePhase = 'idle';
@@ -719,13 +795,14 @@ async function loadSelectedClipOntoTurntable() {
   const token = ++activeCueToken;
   soundEngine.stopLeadInCrackle();
 
-  // BEAT A (0ms): Fade Overmono smoothly out over ~1.15s while pulling 12" out of paper sleeve
+  // BEAT A (0ms): Fade Overmono out over ~0.45s while pulling 12" out of paper sleeve
   state.isVinylLoaded = true;
   state.isPlaying = false;
   state.cuePhase = 'placing';
 
-  duckThemeForClipVideo(true, 1150);
+  duckThemeForClipVideo(true, 450);
   soundEngine.playSleeveSlide(0.38);
+  soundEngine.preloadTrackScratchBuffer(getClipScratchUrl(activeClip));
 
   const v = getActiveVideoEl();
   if (v) {
@@ -747,32 +824,32 @@ async function loadSelectedClipOntoTurntable() {
   updateCrateInPlace();
   syncTurntableMode();
 
-  // BEAT B (460ms): Heavy 180g wax settles onto the rubber slipmat & brass center spindle
-  await wait(460);
+  // BEAT B (120ms): Heavy 180g wax settles onto the rubber slipmat & brass center spindle
+  await wait(120);
   if (token !== activeCueToken) return;
   soundEngine.playPlatterSettle();
 
-  // BEAT C (860ms): Swing tonearm out over the outer lead-in rim while Overmono melts into silence
-  await wait(400);
+  // BEAT C (220ms): Swing tonearm out over the outer lead-in rim while Overmono melts into silence
+  await wait(100);
   if (token !== activeCueToken) return;
   state.cuePhase = 'cueing';
   soundEngine.playTonearmCueLever(true);
   updateCrateInPlace();
   syncTurntableMode();
 
-  // BEAT D (1240ms): Overmono is out — lower stylus into the lead-in groove (cartridge thump + warm crackle)
-  await wait(380);
+  // BEAT D (340ms): Lower stylus into the lead-in groove (cartridge thump + warm crackle)
+  await wait(120);
   if (token !== activeCueToken) return;
   state.cuePhase = 'lead-in';
   soundEngine.playNeedleDropAndLeadIn(0.86);
   updateCrateInPlace();
   syncTurntableMode();
 
-  // Let the stylus & warm vinyl dust crackle breathe for a natural beat before engaging platter torque
-  await wait(380);
+  // Let the stylus crackle for a moment before engaging platter torque
+  await wait(110);
   if (token !== activeCueToken) return;
 
-  // BEAT E (1620ms -> 2160ms): Engage direct-drive motor START — pitch & platter accelerate 0 -> 33⅓ RPM!
+  // BEAT E (450ms -> 750ms): Engage direct-drive motor START — pitch & platter accelerate 0 -> 33⅓ RPM!
   state.cuePhase = 'spinning-up';
   state.isPlaying = true;
   soundEngine.playStartStopButton();
@@ -803,7 +880,7 @@ async function loadSelectedClipOntoTurntable() {
       toRate: 1.0,
       fromVol: 0.18,
       toVol: 1.0,
-      durationMs: 540,
+      durationMs: 300,
       token
     });
     if (token !== activeCueToken) return;
@@ -859,10 +936,30 @@ async function unloadClipFromTurntable() {
   duckThemeForClipVideo(false, 1350);
 }
 
-function scrubClipVideo(secondsDelta) {
+function scrubClipVideo(secondsDelta, angularDelta = 0) {
   const v = getActiveVideoEl();
   if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
-  v.currentTime = Math.max(0, Math.min(v.duration - 0.05, v.currentTime + secondsDelta));
+
+  const activeClip = state.vinyls[state.clipIndex];
+  const nextTime = Math.max(0, Math.min(v.duration - 0.05, v.currentTime + secondsDelta));
+  v.currentTime = nextTime;
+
+  // Mute native video element audio briefly during active hand-scratching so Web Audio buffer scratch grain takes over cleanly
+  v.volume = 0;
+  if (scratchMuteTimer) clearTimeout(scratchMuteTimer);
+  scratchMuteTimer = setTimeout(() => {
+    if (v && state.isVinylLoaded) {
+      v.volume = 1.0;
+    }
+  }, 95);
+
+  soundEngine.playRealAudioScratch(
+    getClipScratchUrl(activeClip),
+    nextTime,
+    secondsDelta,
+    angularDelta || secondsDelta * 70,
+    state.isMuted
+  );
 }
 
 async function handlePlayPause() {
@@ -956,12 +1053,57 @@ function getFillerMeaningText(clip) {
   );
 }
 
+// Lightweight stand-ins for the full-size clips, built by `scripts/build_clip_previews.py`
+function getClipPosterUrl(clip) {
+  return clip.hasLocalVideo !== false ? `./public/media/posters/${clip.id}.jpg` : clip.driveThumbUrl || '';
+}
+
+function getClipScratchUrl(clip) {
+  return clip && clip.hasLocalVideo !== false ? `./public/media/scratch-audio/${clip.id}.m4a` : null;
+}
+
+function getClipDownloadMeta(clip) {
+  if (!clip) {
+    return { href: '#', filename: 'easymanie-clip.mp4', isExternal: false };
+  }
+  const rawLabel = clip.blendSub || clip.title || clip.fileName || clip.catalogNo || 'clip';
+  const slug = String(rawLabel)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 44);
+  const cat = String(clip.catalogNo || 'clip').toLowerCase();
+  const filename = `easymanie-${cat}-${slug || 'clip'}.mp4`;
+  if (clip.hasLocalVideo !== false && clip.localUrl) {
+    return { href: clip.localUrl, filename, isExternal: false };
+  }
+  return {
+    href: clip.driveDownloadUrl || clip.localUrl || '#',
+    filename,
+    isExternal: true
+  };
+}
+
+function getPhotoDownloadFilename(photoObj, fallbackIdx = 1) {
+  const idxStr = String(fallbackIdx).padStart(2, '0');
+  const raw = photoObj?.fileName || `photo-${idxStr}.jpg`;
+  const stem = raw.replace(/\.[^.]+$/, '');
+  const slug = stem
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 38);
+  return `easymanie-press-${idxStr}-${slug || 'photo'}.jpg`;
+}
+
 function buildClipsHtml() {
   const total = state.vinyls.length;
   const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
   if (!activeClip) {
     return `<div class="section-body">Syncing vinyl crate from Google Drive...</div>`;
   }
+  const dlMeta = getClipDownloadMeta(activeClip);
+  const dlTargetAttrs = dlMeta.isExternal ? 'target="_blank" rel="noopener"' : `download="${dlMeta.filename}"`;
 
   // Render all 21 pure round 12" Vinyl Discs (zero rectangular boxes on the discs!)
   const allDiscsHtml = state.vinyls
@@ -981,13 +1123,7 @@ function buildClipsHtml() {
             <span class="disc-top-rim-tag">${item.catalogNo} • ${item.bpm} BPM</span>
 
             <div class="disc-center-label-window">
-              <video
-                src="${item.localUrl}#t=0.5"
-                playsinline
-                loop
-                muted
-                preload="metadata"
-              ></video>
+              <img src="${getClipPosterUrl(item)}" alt="" decoding="async" draggable="false" />
               <span class="disc-spindle-hole"></span>
             </div>
           </div>
@@ -1004,9 +1140,20 @@ function buildClipsHtml() {
           <span id="pulled-video-title">
             ● playing vinyl ${String(state.clipIndex + 1).padStart(2, '0')} // ${activeClip.blendSub} (${activeClip.bpm} BPM)
           </span>
-          <button class="screen-back-btn" id="btn-put-back-crate" type="button">
-            ▾ put vinyl back in crate
-          </button>
+          <div style="display:flex;gap:12px;align-items:center">
+            <a
+              class="text-link-btn"
+              id="btn-stage-download-clip"
+              href="${dlMeta.href}"
+              ${dlTargetAttrs}
+              title="Download this clip (.mp4) for promos"
+            >
+              ↓ download clip (.mp4)
+            </a>
+            <button class="screen-back-btn" id="btn-put-back-crate" type="button">
+              ▾ put vinyl back in crate
+            </button>
+          </div>
         </div>
         <div class="pulled-video-viewport">
           <video
@@ -1035,12 +1182,21 @@ function buildClipsHtml() {
 
       <!-- Crate Flipping & Quick Record Number Bar -->
       <div class="crate-controls-strip">
-        <div style="display:flex;gap:10px;align-items:center">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <button class="text-link-btn" id="btn-crate-prev" type="button">↑ prev vinyl</button>
           <button class="text-link-btn active" id="btn-crate-load" type="button">
             ${state.isVinylLoaded ? '▾ put vinyl back in crate' : 'pull up vinyl & play video ▲'}
           </button>
           <button class="text-link-btn" id="btn-crate-next" type="button">↓ next vinyl</button>
+          <a
+            class="text-link-btn"
+            id="btn-crate-download"
+            href="${dlMeta.href}"
+            ${dlTargetAttrs}
+            title="Download selected clip (.mp4) for event promos"
+          >
+            ↓ download clip (${activeClip.catalogNo})
+          </a>
         </div>
 
         <div class="crate-index-pills" id="crate-index-pills">
@@ -1083,7 +1239,7 @@ function buildClipsHtml() {
                 : 'scroll crate up/down to browse — click front vinyl to pull up big video'
             }
           </span>
-          <div style="display:flex;gap:12px">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
             <button class="text-link-btn" id="btn-clip-rew" type="button">‹‹ scratch back</button>
             <button class="text-link-btn active" id="btn-clip-play" type="button">
               ${state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play'}
@@ -1092,6 +1248,15 @@ function buildClipsHtml() {
             <button class="text-link-btn" id="btn-clip-mute" type="button">
               ${state.isMuted ? 'unmute' : 'mute'}
             </button>
+            <a
+              class="text-link-btn"
+              id="btn-clip-download"
+              href="${dlMeta.href}"
+              ${dlTargetAttrs}
+              title="Download this video clip (.mp4)"
+            >
+              ↓ download .mp4
+            </a>
           </div>
         </div>
       </div>
@@ -1176,6 +1341,26 @@ function updateCrateInPlace() {
   const playBtn = document.getElementById('btn-clip-play');
   if (playBtn) {
     playBtn.textContent = state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play';
+  }
+
+  const dlMeta = getClipDownloadMeta(activeClip);
+  const crateDlBtn = document.getElementById('btn-crate-download');
+  const stageDlBtn = document.getElementById('btn-stage-download-clip');
+  const transportDlBtn = document.getElementById('btn-clip-download');
+  [crateDlBtn, stageDlBtn, transportDlBtn].forEach((anchor) => {
+    if (!anchor) return;
+    anchor.href = dlMeta.href;
+    if (dlMeta.isExternal) {
+      anchor.removeAttribute('download');
+      anchor.setAttribute('target', '_blank');
+      anchor.setAttribute('rel', 'noopener');
+    } else {
+      anchor.setAttribute('download', dlMeta.filename);
+      anchor.removeAttribute('target');
+    }
+  });
+  if (crateDlBtn) {
+    crateDlBtn.textContent = `↓ download clip (${activeClip.catalogNo})`;
   }
 
   const kLeft = document.getElementById('meaning-kicker-left');
@@ -1352,54 +1537,237 @@ function bindClipsEvents(scope) {
    SECTION 01, 03, 04 BUILDERS
    ========================================================================== */
 function buildAboutHtml() {
-  const photo = state.photos[state.photoIndex] || state.photos[0];
-  const photoSrc = photo ? (photo.hasLocalPhoto ? photo.localUrl : photo.driveThumbUrl) : '';
+  const getPhotoObj = (idx) => {
+    if (!state.photos.length) return null;
+    return state.photos[idx % state.photos.length] || state.photos[0];
+  };
+  const getPhotoUrl = (idx) => {
+    const p = getPhotoObj(idx);
+    if (!p) return '';
+    return p.hasLocalPhoto ? p.localUrl : p.driveThumbUrl;
+  };
 
-  return `
-    <div class="section-body">
-      <h1 class="about-lead">
-        Fast-paced, spunky, absolutely given to the rhythm — energetic without needing drugs.
-      </h1>
-      ${ARTIST_PROFILE.manifesto.map((p) => `<p class="about-copy">${p}</p>`).join('')}
+  // Chosen 4 visuals (horizontal 1600x1067 landscape photos first + Nash Boiler Room video)
+  const photoObj1 = getPhotoObj(0);
+  const photoObj2 = getPhotoObj(4);
+  const photoObj4 = getPhotoObj(8);
+  const photo1 = getPhotoUrl(0); // 1600x1067 horizontal — BLRMassive 052
+  const photo2 = getPhotoUrl(4); // 1600x1067 horizontal — MassiveWeekender '26 Day 3 _ 21
+  const photo4 = getPhotoUrl(8); // 1600x1067 horizontal — Captured-1-1762093730605
+  // Besharam (marigold backdrop), matched by Drive ID so renames and re-syncs can't swap it
+  const photoIdx5 = state.photos.findIndex((p) => p.id === '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW');
+  const photoObj5 = photoIdx5 >= 0 ? getPhotoObj(photoIdx5) : null;
+  const photo5 = photoObj5 ? getPhotoUrl(photoIdx5) : '';
+  const nashMedia = ARTIST_PROFILE.aboutMedia.nashBoilerRoom;
 
-      <div class="hairline-grid">
-        ${ARTIST_PROFILE.stats
-          .map(
-            (s) => `
-          <div class="hairline-cell">
-            <div class="cell-kicker">${s.label}</div>
-            <div class="cell-val">${s.value}</div>
+  // All press photos for the rapid opening riffle deck (up to 10 distinct photos)
+  const riffleOrder = [9, 10, 11, 12, 1, 2, 5, 6, 7, 0, 4, 8];
+  const rifflePhotos = riffleOrder
+    .map((i) => getPhotoUrl(i))
+    .filter(Boolean)
+    .slice(0, 10);
+
+  const riffleAngles = [-4.2, 3.1, -2.4, 3.8, -3.0, 2.2, -1.8, 2.9, -2.1, 1.4];
+
+  const allPressPhotosHtml = state.photos
+    .map((p, idx) => {
+      const src = p.hasLocalPhoto ? p.localUrl : p.driveThumbUrl;
+      const dlName = getPhotoDownloadFilename(p, idx + 1);
+      const numStr = String(idx + 1).padStart(2, '0');
+      return `
+        <div class="press-sheet-card">
+          <div class="press-sheet-thumb">
+            <img src="${src}" alt="easymanie press photo ${numStr}" loading="lazy" />
           </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      ${
-        photo
-          ? `
-        <div class="press-stills-strip">
-          <div class="still-viewer">
-            <img src="${photoSrc}" alt="${photo.caption}" />
-          </div>
-          <div class="still-meta-bar">
-            <span>still ${state.photoIndex + 1} / ${state.photos.length} — ${photo.caption}</span>
-            <div style="display:flex;gap:14px">
-              <button class="text-link-btn" data-still-step="-1" type="button">‹ prev</button>
-              <button class="text-link-btn" data-still-step="1" type="button">next ›</button>
-              <a class="text-link-btn" href="${photo.driveDownloadUrl}" target="_blank" rel="noopener">download ↗</a>
-            </div>
+          <div class="press-sheet-meta">
+            <span>photo ${numStr}</span>
+            <a class="text-link-btn" href="${src}" download="${dlName}">↓ download .jpg</a>
           </div>
         </div>
-      `
-          : ''
-      }
+      `;
+    })
+    .join('');
 
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding-top:8px;border-top:1px solid var(--line);font-size:0.78rem">
-        <span style="color:var(--fg-muted)">rider: ${ARTIST_PROFILE.techRider.decks} + ${ARTIST_PROFILE.techRider.mixer}</span>
-        <div style="display:flex;gap:16px">
-          <a class="text-link-btn active" href="${ARTIST_PROFILE.socials.bookingEmail}">book easymanie ↗</a>
-          <a class="text-link-btn" href="${ARTIST_PROFILE.socials.instagram}" target="_blank" rel="noopener">instagram ↗</a>
+  return `
+    <div class="section-body about-section-body" id="about-section-body" data-about-stage="1-riffle">
+      <!-- Beat 1 Overlay: Rapid Riffle Deck of All Press Photos -->
+      <div class="about-riffle-stage" id="about-riffle-stage">
+        <div class="about-riffle-deck" id="about-riffle-deck">
+          ${rifflePhotos
+            .map(
+              (src, idx) => `
+            <div
+              class="about-riffle-card"
+              data-riffle-idx="${idx}"
+              style="--riffle-rot:${riffleAngles[idx % riffleAngles.length]}deg;z-index:${30 - idx}"
+            >
+              <img src="${src}" alt="" loading="eager" />
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <h1 class="about-lead">
+        ${ARTIST_PROFILE.aboutLead}
+      </h1>
+
+      <!-- Beat 1 Row: 2010s Hip-Hop/R&B + Delhi-NCR (Text Left, Photo Right) -->
+      <div class="about-editorial-row">
+        <div class="about-text-col" data-text-idx="0">
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[0]}</p>
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[1]}</p>
+        </div>
+        ${
+          photo1
+            ? `
+          <figure class="about-media-frame" data-media-idx="0">
+            <img src="${photo1}" alt="easymanie — in the booth" loading="eager" />
+            <a
+              class="media-download-badge"
+              href="${photo1}"
+              download="${getPhotoDownloadFilename(photoObj1, 1)}"
+              title="Download high-res press photo (.jpg)"
+            >
+              ↓ download photo
+            </a>
+          </figure>
+        `
+            : ''
+        }
+      </div>
+
+      <!-- Beat 2 Row: Delhi Energy & Hot Chips (Photo Left, Text Right) -->
+      <div class="about-editorial-row is-reversed">
+        ${
+          photo2
+            ? `
+          <figure class="about-media-frame" data-media-idx="1">
+            <img src="${photo2}" alt="easymanie — delhi energy to blr rooms" loading="eager" />
+            <a
+              class="media-download-badge"
+              href="${photo2}"
+              download="${getPhotoDownloadFilename(photoObj2, 5)}"
+              title="Download high-res press photo (.jpg)"
+            >
+              ↓ download photo
+            </a>
+          </figure>
+        `
+            : ''
+        }
+        <div class="about-text-col" data-text-idx="1">
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[2]}</p>
+        </div>
+      </div>
+
+      <!-- Beat 3 Row: Electronic Gigs & Nash Boiler Room Video (Text Left, Video Right) -->
+      <div class="about-editorial-row">
+        <div class="about-text-col" data-text-idx="2">
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[3]}</p>
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[4]}</p>
+        </div>
+        <figure class="about-media-frame is-video" data-media-idx="2">
+          <video
+            id="about-nash-video"
+            src="${nashMedia.localUrl}#t=0.5"
+            controls
+            playsinline
+            preload="metadata"
+          ></video>
+        </figure>
+      </div>
+
+      <!-- Beat 4 Row: Mainstream <-> Underground & Writing (Photo Left, Text Right) -->
+      <div class="about-editorial-row is-reversed">
+        ${
+          photo4
+            ? `
+          <figure class="about-media-frame" data-media-idx="3">
+            <img src="${photo4}" alt="easymanie — low end x hip-hop" loading="eager" />
+            <a
+              class="media-download-badge"
+              href="${photo4}"
+              download="${getPhotoDownloadFilename(photoObj4, 9)}"
+              title="Download high-res press photo (.jpg)"
+            >
+              ↓ download photo
+            </a>
+          </figure>
+        `
+            : ''
+        }
+        <div class="about-text-col" data-text-idx="3">
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[5]}</p>
+        </div>
+      </div>
+
+      <!-- Beat 5 Row: Credentials (Text Left, Photo Right) -->
+      <div class="about-editorial-row ${photo5 ? '' : 'is-text-only'}">
+        <div class="about-text-col" data-text-idx="4">
+          <p class="about-copy">${ARTIST_PROFILE.manifesto[6]}</p>
+        </div>
+        ${
+          photo5
+            ? `
+          <figure class="about-media-frame" data-media-idx="4">
+            <img src="${photo5}" alt="easymanie — behind the decks in front of marigold strings" loading="eager" />
+            <a
+              class="media-download-badge"
+              href="${photo5}"
+              download="${getPhotoDownloadFilename(photoObj5, photoIdx5 + 1)}"
+              title="Download high-res press photo (.jpg)"
+            >
+              ↓ download photo
+            </a>
+          </figure>
+        `
+            : ''
+        }
+      </div>
+
+      <div class="about-footer-links">
+        <button class="text-link-btn" id="btn-toggle-press-sheet" type="button">
+          ↓ press photos (${state.photos.length}) ▾
+        </button>
+        <a
+          class="text-link-btn"
+          href="./public/media/easymanie-press-photos.zip"
+          download="easymanie-press-photos.zip"
+          title="Download all 13 high-res press photos as a single ZIP"
+        >
+          ↓ all photos (.zip)
+        </a>
+        <a class="text-link-btn" href="${ARTIST_PROFILE.socials.blog}" target="_blank" rel="noopener">hot chips ↗</a>
+        <a class="text-link-btn" href="${ARTIST_PROFILE.socials.instagram}" target="_blank" rel="noopener">instagram ↗</a>
+        <a class="text-link-btn" href="${ARTIST_PROFILE.socials.youtube}" target="_blank" rel="noopener">youtube ↗</a>
+      </div>
+
+      <!-- Expandable Promoter Press Stills Sheet (All 13 High-Res Photos) -->
+      <div class="press-sheet-drawer" id="press-sheet-drawer" hidden>
+        <div class="press-sheet-header">
+          <span>promoter press photos // high-res archive (${state.photos.length} photos)</span>
+          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+            <a
+              class="text-link-btn active"
+              href="./public/media/easymanie-press-photos.zip"
+              download="easymanie-press-photos.zip"
+            >
+              ↓ download all ${state.photos.length} photos (.zip)
+            </a>
+            <a
+              class="text-link-btn"
+              href="${ARTIST_PROFILE.socials.drivePressKit}"
+              target="_blank"
+              rel="noopener"
+            >
+              google drive folder ↗
+            </a>
+          </div>
+        </div>
+        <div class="press-sheet-grid">
+          ${allPressPhotosHtml}
         </div>
       </div>
     </div>
@@ -1407,14 +1775,150 @@ function buildAboutHtml() {
 }
 
 function bindAboutEvents(scope) {
-  scope.querySelectorAll('[data-still-step]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const step = parseInt(btn.dataset.stillStep, 10);
-      state.photoIndex = (state.photoIndex + step + state.photos.length) % state.photos.length;
-      scope.innerHTML = buildAboutHtml();
-      bindAboutEvents(scope);
+  if (aboutVideoObserver) {
+    aboutVideoObserver.disconnect();
+    aboutVideoObserver = null;
+  }
+  aboutChoreoTimers.forEach((t) => clearTimeout(t));
+  aboutChoreoTimers = [];
+
+  const aboutBody = scope?.querySelector('#about-section-body');
+  const nashVideo = scope?.querySelector('#about-nash-video');
+  if (nashVideo) {
+    nashVideo.pause();
+  }
+
+  if (aboutBody) {
+    const riffleCards = Array.from(aboutBody.querySelectorAll('.about-riffle-card'));
+
+    // BEAT 1 (0ms -> ~1250ms): Rapidly flip through all press photos in the center deck one by one
+    const RIFFLE_STEP_MS = 110;
+    riffleCards.forEach((card, idx) => {
+      const t = setTimeout(() => {
+        soundEngine.playWheelTick(1.15 + idx * 0.05);
+        riffleCards.forEach((other, oIdx) => {
+          if (oIdx < idx) {
+            other.classList.remove('is-active-riffle');
+            other.classList.add('is-riffled-past');
+          } else if (oIdx === idx) {
+            other.classList.add('is-active-riffle');
+          }
+        });
+      }, 60 + idx * RIFFLE_STEP_MS);
+      aboutChoreoTimers.push(t);
     });
+
+    const riffleEndMs = 60 + riffleCards.length * RIFFLE_STEP_MS + 140;
+
+    // BEAT 2 (~1300ms -> ~2050ms): Smoothly fade out the riffle deck & reveal all 4 chosen frames in place at once
+    aboutChoreoTimers.push(
+      setTimeout(() => {
+        soundEngine.playSleeveSlide(0.28);
+        aboutBody.dataset.aboutStage = '2-layer';
+      }, riffleEndMs)
+    );
+
+    // BEAT 3 (~2100ms): Gradually bring in the headline, text blocks, and social links
+    aboutChoreoTimers.push(
+      setTimeout(() => {
+        aboutBody.dataset.aboutStage = '3-text';
+      }, riffleEndMs + 740)
+    );
+  }
+
+  const toggleSheetBtn = scope?.querySelector('#btn-toggle-press-sheet');
+  const sheetDrawer = scope?.querySelector('#press-sheet-drawer');
+  if (toggleSheetBtn && sheetDrawer) {
+    toggleSheetBtn.addEventListener('click', () => {
+      soundEngine.playCuePadClick(880);
+      const isHidden = sheetDrawer.hasAttribute('hidden');
+      if (isHidden) {
+        sheetDrawer.removeAttribute('hidden');
+        toggleSheetBtn.classList.add('active');
+        toggleSheetBtn.textContent = `↓ press photos (${state.photos.length}) ▴`;
+        sheetDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
+        sheetDrawer.setAttribute('hidden', '');
+        toggleSheetBtn.classList.remove('active');
+        toggleSheetBtn.textContent = `↓ press photos (${state.photos.length}) ▾`;
+      }
+    });
+  }
+
+  if (!nashVideo) return;
+
+  let isInView = false;
+  let programmaticPause = false;
+  let userPausedInView = false;
+  let userHasScrolledAbout = false;
+
+  const markScrolled = () => {
+    if (aboutBody?.dataset.aboutStage === '3-text') {
+      userHasScrolledAbout = true;
+    }
+  };
+  window.addEventListener('wheel', markScrolled, { passive: true });
+  window.addEventListener('scroll', markScrolled, { passive: true });
+  window.addEventListener('touchmove', markScrolled, { passive: true });
+
+  nashVideo.addEventListener('play', () => {
+    userPausedInView = false;
+    duckThemeForClipVideo(true, 750);
   });
+
+  nashVideo.addEventListener('pause', () => {
+    if (programmaticPause) {
+      programmaticPause = false;
+      return;
+    }
+    if (isInView) {
+      userPausedInView = true;
+      duckThemeForClipVideo(false, 950);
+    }
+  });
+
+  nashVideo.addEventListener('ended', () => {
+    duckThemeForClipVideo(false, 950);
+  });
+
+  if ('IntersectionObserver' in window) {
+    aboutVideoObserver = new IntersectionObserver(
+      (entries) => {
+        // Never auto-trigger the video during the opening choreography or before the user scrolls down to it
+        if (aboutBody?.dataset.aboutStage !== '3-text' || !userHasScrolledAbout) {
+          return;
+        }
+        for (const entry of entries) {
+          if (entry.intersectionRatio >= 0.6) {
+            if (!isInView) {
+              isInView = true;
+              userPausedInView = false;
+            }
+            if (!userPausedInView && nashVideo.paused) {
+              duckThemeForClipVideo(true, 750);
+              nashVideo.muted = state.isMuted;
+              nashVideo.play().catch(() => {
+                nashVideo.muted = true;
+                nashVideo.play().catch(() => {});
+              });
+            }
+          } else if (entry.intersectionRatio < 0.25) {
+            if (isInView) {
+              isInView = false;
+              userPausedInView = false;
+              if (!nashVideo.paused) {
+                programmaticPause = true;
+                nashVideo.pause();
+              }
+              duckThemeForClipVideo(false, 950);
+            }
+          }
+        }
+      },
+      { threshold: [0, 0.25, 0.6] }
+    );
+    aboutVideoObserver.observe(nashVideo);
+  }
 }
 
 function buildSetsHtml() {
