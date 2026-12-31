@@ -39,6 +39,12 @@ This will:
 2. Update [`src/data/driveManifest.json`](./src/data/driveManifest.json) with all discovered videos (`EM-001` through `EM-021+`) and press photos.
 3. Download the `.mp4` videos into `public/media/videos/` and `.jpg` photos into `public/media/photos/` (which are git-ignored so your GitHub repository stays under `200 KB`).
 
+### Build Clip Previews (Run After Downloading New Clips)
+```bash
+python3 scripts/build_clip_previews.py
+```
+Uses `ffmpeg` to make the small label stills and scratch audio Section 2 loads instead of the full-size videos. Without it, the vinyl labels are blank and scratching falls back to a synthetic sound.
+
 ### Optimize Video Keyframes with `ffmpeg` (For Ultra-Smooth Backward Spinbacks)
 Once `ffmpeg` is installed on your machine, run:
 ```bash
