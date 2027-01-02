@@ -219,6 +219,8 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/drive-sync":
             self._handle_drive_sync(parsed)
+        elif parsed.path == "/api/clip-cues":
+            self._handle_save_clip_cues()
         else:
             self.send_error(404, "Endpoint not found")
 
@@ -226,6 +228,9 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/drive-sync":
             self._handle_drive_sync(parsed)
+            return
+        if parsed.path == "/api/clip-cues":
+            self._handle_get_clip_cues()
             return
         if parsed.path == "/api/spotify/login":
             self._handle_spotify_login()
@@ -515,6 +520,39 @@ class RangeAndSyncHandler(SimpleHTTPRequestHandler):
         try:
             manifest = sync_drive(download_media=download)
             self._send_json(200, {"ok": True, "manifest": manifest})
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "error": str(exc)})
+
+    def _handle_get_clip_cues(self):
+        cues_path = ROOT_DIR / "src" / "data" / "clipCues.json"
+        if cues_path.exists():
+            try:
+                data = json.loads(cues_path.read_text(encoding="utf-8"))
+                self._send_json(200, {"ok": True, "cues": data})
+                return
+            except Exception:
+                pass
+        self._send_json(200, {"ok": True, "cues": {}})
+
+    def _handle_save_clip_cues(self):
+        cues_path = ROOT_DIR / "src" / "data" / "clipCues.json"
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+            incoming = json.loads(raw)
+            existing = {}
+            if cues_path.exists():
+                try:
+                    existing = json.loads(cues_path.read_text(encoding="utf-8"))
+                except Exception:
+                    existing = {}
+            if "cues" in incoming and isinstance(incoming["cues"], dict):
+                existing.update(incoming["cues"])
+            elif "id" in incoming:
+                existing[incoming["id"]] = incoming
+            cues_path.parent.mkdir(parents=True, exist_ok=True)
+            cues_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+            self._send_json(200, {"ok": True, "cues": existing})
         except Exception as exc:
             self._send_json(500, {"ok": False, "error": str(exc)})
 
