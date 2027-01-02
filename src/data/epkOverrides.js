@@ -1,7 +1,7 @@
 /**
  * Human-Editable Overrides, Personal Meaning Titles for Clips, Gig Sets & Selector Crate
- * Merged non-destructively over `driveManifest.json` so re-syncing Google Drive
- * never overwrites your personal meanings, stories, or tracklists.
+ * Keyed by immutable Google Drive IDs (with filename fallback) so re-syncing or renaming
+ * files in Google Drive never breaks your gig groupings, posters, or stories.
  */
 
 export const ARTIST_PROFILE = {
@@ -27,11 +27,18 @@ export const ARTIST_PROFILE = {
       localUrl: './public/media/videos/nash-boiler-room.mp4',
       driveUrl: 'https://drive.google.com/file/d/1EyTUAh1yXXONwxG_wEFumWcLSRCoTQ6T/view?ts=6b35edc0',
       caption: '03 // nash — boiler room (archive clip)'
+    },
+    // Section 1 Editorial Photos pinned by immutable Google Drive IDs
+    editorialPhotoIds: {
+      row1: '1rvtFdTKWEzAl22lJB7_FV8vnHHXi1NzF', // BLRMassive 052 smiling in the booth
+      row2: '1Qpv_nhoWCl8OqcK5mGEQe4qbqY6pxuV7', // MassiveWeekender '26 Day 3
+      row4: '1chGqu8RSe3XT3Z2i0HUcxOiVn-TY6j2L', // XO Night 2.0 @ Swing Lounge, HYD
+      row5: '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW'  // Besharam (marigold backdrop)
     }
   },
   stats: [
     { label: 'HOME BASE', value: 'BLR // IND' },
-    { label: 'OPERATING TEMPO', value: '114 – 160 BPM' },
+    { label: 'OPERATING TEMPO', value: '114 – 174 BPM' },
     { label: 'CORE FORMAT', value: '3-DECK CDJ-3000 / USB' },
     { label: 'STATE', value: '100% RHYTHM-DRIVEN' }
   ],
@@ -41,7 +48,8 @@ export const ARTIST_PROFILE = {
     youtube: 'https://www.youtube.com/playlist?list=PLdpIfdSb09_geYXGK7XT4AfxN1UWXg3T0',
     spotify: 'https://open.spotify.com',
     drivePressKit: 'https://drive.google.com/drive/folders/1tq5MIzCrCQqvSyd9xcdGNb0ChxdVABAW?usp=sharing',
-    bookingEmail: 'mailto:pranav.manie@gmail.com?subject=Booking%20Inquiry%20%E2%80%94%20easymanie'
+    pressKitPdf: 'https://drive.google.com/file/d/14NwJxSihI4_f89PymH0zN-lOgE0rjb5H/view?usp=sharing',
+    bookingEmail: 'mailto:manie.pranav@gmail.com?subject=Booking%20Inquiry%20%E2%80%94%20easymanie'
   },
   techRider: {
     decks: '2x – 3x Pioneer DJ CDJ-3000 (Linked via Pro DJ Link, latest firmware)',
@@ -52,265 +60,477 @@ export const ARTIST_PROFILE = {
 };
 
 /**
- * Per-Vinyl Personal Meaning Titles & Stories (`02 / my clips`)
- * Every video in Section 2 is titled by *what that moment meant to you* rather than a dry filename.
- * You can edit any `meaningTitle` and `story` below anytime!
+ * Per-Vinyl Overrides (`02 / my clips`) — keyed by Google Drive ID (and filename fallback)
+ * Synced directly against `easymanie press kit Oct 26.pdf` and your Drive gig posters.
  */
 export const VINYL_OVERRIDES = {
-  'benga x fred again': {
-    meaningTitle: 'when 2008 croydon met 2024 london in a bangalore basement',
-    blendSub: 'Benga × Fred Again..',
-    venue: 'BLR Basement Sweatbox',
-    date: 'PEAK HOUR',
+  // 01. Dec '26: Redline // 013 — Shaik & Friends @ Indiranagar Social (18 Dec '26)
+  '1TU36faogLcJ_GbCizK0YN0LFQO2t1iUl': {
+    meaningTitle: "redline // 013 — open-to-close dubstep pressure on indiranagar social's rig",
+    blendSub: "Redline #013 (Dec '26) // Peekaboo",
+    gigLabel: "Dec '26 • Redline #013 @ Indiranagar Social",
+    venue: 'Indiranagar Social // BLR',
+    date: '18 DEC 2026',
+    bpm: 140,
+    posterPhotoId: '1dDw7Itjk283xUQh7ncJBVSCH_7Suql0d',
+    story:
+      'Shaik & Friends open-to-close session at Indiranagar Social (DnB / Dub / UKG) alongside Psykid and Svysh — dropping heavy 140 Peekaboo weight into a locked floor.'
+  },
+
+  // 02. Nov '26: Redline // 012 — Svysh × Easymanie @ Indiranagar Social (14 Nov '26)
+  '11h8jXMIOPZYf7w9RllNjqOmL4O8vM4Sf': {
+    meaningTitle: 'redline // 012 — tearing into 160+ jungle breaks with svysh',
+    blendSub: "Redline #012 (Nov '26) // Jungle Cut",
+    gigLabel: "Nov '26 • Redline #012 @ Indiranagar Social",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '14 NOV 2026',
+    bpm: 165,
+    posterPhotoId: '1QcLWelnqXXSovnbtxQtpf4PxrGH1tWn0',
+    story:
+      'B2B heat with Svysh on the Redline // 012 lineup alongside The Reasons, Evolve, Dwij, and Shaik × Rocketman — switching from deep dub into full-velocity jungle.'
+  },
+
+  // 03. Oct '26: XO Night 2.0 @ Swing Lounge, Hyderabad (09 Oct '26)
+  '1ytxEkgol2WLRN3FcA-SPZbDrdzwwuzV6': {
+    meaningTitle: 'xo night 2.0 — the weeknd all night long in hyderabad',
+    blendSub: "XO Night 2.0 @ Swing Lounge HYD // The Weeknd Tribute",
+    gigLabel: "Oct '26 • XO Night 2.0 @ Swing Lounge, Hyderabad",
+    venue: 'Swing Lounge at The Loft, Hitech City // HYD',
+    date: '09 OCT 2026',
+    bpm: 120,
+    posterPhotoId: '1n2rdxUWKpHDLkA-GBD5G1B81maRK_N76',
+    story:
+      'A tribute night dedicated to The Weeknd in Hyderabad (Feat. easymanie × Esskay) — where the lights stayed low, the whole room sang every word, and 2010s R&B met club weight.'
+  },
+
+  // 04. Jul '26: Redline #010 @ Indiranagar Social (4 Clips)
+  '1Z2Pw6PfABvzumPBjKTRYic-exZyqLUXr': {
+    meaningTitle: 'redline #010 — flipping crank that into bassline mayhem',
+    blendSub: "Redline #010 (Jul '26) // Crank That",
+    gigLabel: "Jul '26 • Redline #010 @ Indiranagar Social",
+    venue: 'Redline #010 // Indiranagar Social, BLR',
+    date: 'JUL 2026',
     bpm: 140,
     story:
-      "The exact second the room realized a 16-year-old dubstep bassline could sit underneath a modern garage vocal and tear the ceiling off. Nobody expected the low-end switch until it hit.",
-    tracklist: [
-      { time: '00:00', artist: 'Benga & Coki', title: "Night (Original 12'' Dub)", bpm: 140 },
-      { time: '00:14', artist: 'Fred again.. & Baby Keem', title: 'leavemealone (Club Stem Cut)', bpm: 140 }
-    ]
+      'Taking an unmistakable 2000s rap hook and slamming it over 140 BPM club drums at Redline #010.'
   },
-  'harder better ghode chitte kudiyan brown': {
-    meaningTitle: 'three decks locked & not a single still body in the room',
-    blendSub: 'Harder Better × Ghode Chitte × Kudiyan Brown',
-    venue: 'Packed House // BLR',
-    date: '1:30 AM',
-    bpm: 128,
-    story:
-      "French Touch vocoders driving the grid while Punjabi hooks ride the off-beat snare on Deck 3. Pure unhinged smile energy.",
-    tracklist: [
-      { time: '00:00', artist: 'Daft Punk', title: 'Harder, Better, Faster, Stronger', bpm: 128 },
-      { time: '00:11', artist: 'Desi Club Flip', title: 'Ghode Chitte × Kudiyan Brown', bpm: 128 }
-    ]
-  },
-  'gxdswork x eastern jam': {
-    meaningTitle: 'the drop that turned the front three rows into a pit',
-    blendSub: 'Gxdswork × Eastern Jam',
-    venue: 'Heavyweight Session // BLR',
-    date: 'MAIN ROOM',
+  '1sG-rnThr3zs0EG2S9oQfFNRjfir6n9Ft': {
+    meaningTitle: 'redline #010 — the longest, wildest unbroken run of the night',
+    blendSub: "Redline #010 (Jul '26) // Best Clip Ever",
+    gigLabel: "Jul '26 • Redline #010 @ Indiranagar Social",
+    venue: 'Redline #010 // Indiranagar Social, BLR',
+    date: 'JUL 2026',
     bpm: 145,
     story:
-      "Eastern Jam's tabla-and-synth lead is already nuclear on a proper rig — flipping it into Gxdswork made the whole front row lose their minds in four bars.",
-    tracklist: [
-      { time: '00:00', artist: 'Chase & Status', title: 'Eastern Jam', bpm: 145 },
-      { time: '00:16', artist: 'Gxdswork', title: 'Heavyweight Dub Switch', bpm: 145 }
-    ]
+      'Peak-hour pandemonium at Redline #010 — when the booth and the front three rows are moving as one organism.'
   },
-  'woman x masakali amapiano': {
-    meaningTitle: 'turning a nostalgic bollywood memory into a log-drum choir',
-    blendSub: 'Woman × Masakali (Amapiano Flip)',
-    venue: 'Golden Hour -> Night // BLR',
-    date: 'SUNDOWNER',
-    bpm: 114,
+  '1mGqrMwrCp1C8fuJEh4WC8L6U2ppogsSa': {
+    meaningTitle: 'redline #010 — colliding don toliver with kaali duniya at 142 bpm',
+    blendSub: "Redline #010 (Jul '26) // Don Toliver × Kaali Duniya",
+    gigLabel: "Jul '26 • Redline #010 @ Indiranagar Social",
+    venue: 'Redline #010 // Indiranagar Social, BLR',
+    date: 'JUL 2026',
+    bpm: 142,
     story:
-      "Threading South African Amapiano log-drums and Doja Cat's bounce underneath A.R. Rahman's Masakali. The whole floor sang every word while moving their hips.",
-    tracklist: [
-      { time: '00:00', artist: 'Doja Cat', title: 'Woman (Amapiano Drum Stem)', bpm: 114 },
-      { time: '00:15', artist: 'A.R. Rahman', title: 'Masakali (Log-Drum Refix)', bpm: 114 }
-    ]
+      'Blurring the line between Houston trap melodies and homegrown Indian underground bass weight at Redline #010.'
   },
-  'nasty girl smooth operatore': {
-    meaningTitle: 'silky, cheeky, and right in the pocket',
-    blendSub: 'Nasty Girl × Smooth Operator',
-    venue: 'Groove Room // BLR',
-    date: 'LATE NIGHT',
-    bpm: 124,
+  '1x7SidZ0kL_3WqRdinOB5X0LZvqmVFJVS': {
+    meaningTitle: 'redline #010 — whiplash-inducing double drops in the sweatbox',
+    blendSub: "Redline #010 (Jul '26) // Whiplash",
+    gigLabel: "Jul '26 • Redline #010 @ Indiranagar Social",
+    venue: 'Redline #010 // Indiranagar Social, BLR',
+    date: 'JUL 2026',
+    bpm: 144,
     story:
-      "That moment when you don't need to slam the room with 140 BPM — just Sade's velvet saxophone sliding into a cheeky club groove.",
-    tracklist: [
-      { time: '00:00', artist: 'Sade', title: 'Smooth Operator (Groove Edit)', bpm: 124 },
-      { time: '00:18', artist: 'The Notorious B.I.G.', title: 'Nasty Girl (Acapella Cut)', bpm: 124 }
-    ]
+      'Three channels active on the mixer at Redline #010, snapping between vocal hooks and heavy basslines without letting the floor catch its breath.'
   },
-  'nosleepbuddy x sir kholkar': {
-    meaningTitle: 'putting homegrown underground weapons on the loudest rig',
-    blendSub: 'nosleepbuddy × Sir Kholkar',
-    venue: 'Underground Session // BLR',
-    date: '2:15 AM',
+
+  // 05. May '26: DnB India Bangalore Massive #052 (29 May '26 @ Indiranagar Social — 6 Clips)
+  '1WJX9cmAoXGlwb4MLvepe2pclumhYTik9': {
+    meaningTitle: 'bangalore massive #052 — croydon dubstep heritage on a d&b audiotechnik rig',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Benga",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 140,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'Sharing the #BangaloreMassive 052 bill with The Untitled One, Pia Collada, Savethefvce, and Cherrycola — letting classic Benga sub-weight rattle the D&B Audiotechnik rig.'
+  },
+  '17tU0CJNbjLRu1QsWfG9TdUeoyMmtUlhD': {
+    meaningTitle: 'bangalore massive #052 — burning the bridges down at peak hour',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Burn Dem Bridges",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 142,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'Holding the tension across the breakdown before unleashing Burn Dem Bridges to a packed ground floor at Indiranagar Social.'
+  },
+  '19Dzzk6aDNqX5cBSkA1Rn_eBzVGIgfuoQ': {
+    meaningTitle: 'bangalore massive #052 — no barrier between the booth and the front row',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Display Only",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 138,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'Right up against the crowd at BLRMassive 052 — when the booth and the dancefloor lock into the exact same pocket.'
+  },
+  '1_-NarUONPQNElxIshf3XfBstT_Xb4LLv': {
+    meaningTitle: 'bangalore massive #052 — pure rhythm, zero chemicals needed',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Epoch",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 140,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'Fast-paced, spunky, and completely given to the drum pocket on the #BangaloreMassive 052 system.'
+  },
+  '1ZH60HVoE-fAKCyg2wDXhZTfiYR9uKyxQ': {
+    meaningTitle: 'bangalore massive #052 — hands up before the second bar even lands',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Killa Klassic",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 140,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'That split-second recognition across the floor right as Killa Klassic teases in the mix at BLRMassive 052.'
+  },
+  '1_A7QF6xhbFSJGYwtebfJuASBUfwIYDN5': {
+    meaningTitle: 'bangalore massive #052 — the reload the front row begged for twice',
+    blendSub: "DnB India BLRMassive #052 (May '26) // Morbid",
+    gigLabel: "May '26 • DnB India Bangalore Massive #052",
+    venue: 'Indiranagar Social (Ground Floor) // BLR',
+    date: '29 MAY 2026',
+    bpm: 142,
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'When a bassline switch hits so hard at #BangaloreMassive 052 the only respectful thing to do is wheel it back.'
+  },
+
+  // 06. May '26: Aqua Sunday Sundowner @ The Park, Bengaluru (Photo-Only Vinyl!)
+  '1gzHMK1v-t5q1GZoAg-gkpp_GNecSnulg': {
+    meaningTitle: 'aqua sunday sundowner — r&b, amapiano & hip-hop poolside b2b with shor bagh',
+    blendSub: "Aqua Sunday Sundowner (May '26) // B2B Shor Bagh [Poster Archive]",
+    gigLabel: "May '26 • Aqua Sunday Sundowner @ The Park, BLR",
+    venue: 'Aqua @ The Park // Bengaluru',
+    date: '24 MAY 2026',
+    bpm: 118,
+    posterPhotoId: '1gzHMK1v-t5q1GZoAg-gkpp_GNecSnulg',
+    story:
+      'Golden-hour sundowner B2B with Shor Bagh at Aqua, The Park Bengaluru — trading R&B cuts, Amapiano log-drums, and 2010s hip-hop from 5 PM into the night.'
+  },
+
+  // 07. Mar '26: DnB India Massive Weekender '26, Day 3 @ Koramangala Social (3 Clips)
+  '1OTHQGeHXjZvhzfn4EFr0iSlJRQWHcTpD': {
+    meaningTitle: "massive weekender '26 day 3 — flipping chop suey into full-throttle dnb",
+    blendSub: "DnB India Massive Weekender '26 (Mar '26) // Chop Suey",
+    gigLabel: "Mar '26 • DnB India Massive Weekender, Day 3",
+    venue: 'Koramangala Social // BLR',
+    date: '08 MAR 2026',
+    bpm: 172,
+    posterPhotoId: '1ICmVQVzeUbt7RjfndEtQt99JtGR8i6WC',
+    story:
+      'Day 3 of DnBIndia × Social Sundowner alongside Tapan Raj (MIDIval Punditz), The Untitled One, and Rasa — closing the room with every hand in the air.'
+  },
+  '1R5vJNkCM_JEK-TPTcq_s7ioHCr32RsZC': {
+    meaningTitle: "massive weekender '26 day 3 — when the whole room leans into the switch together",
+    blendSub: "DnB India Massive Weekender '26 (Mar '26) // Pythons",
+    gigLabel: "Mar '26 • DnB India Massive Weekender, Day 3",
+    venue: 'Koramangala Social // BLR',
+    date: '08 MAR 2026',
+    bpm: 168,
+    posterPhotoId: '1ICmVQVzeUbt7RjfndEtQt99JtGR8i6WC',
+    story:
+      'No main-stage pretense on Day 3 of Massive Weekender — just heavy rollers, sweat, and collective release at Koramangala Social.'
+  },
+  '1nccCJrL-LAeLUrgslYm3V88O8_pQgq_8': {
+    meaningTitle: "massive weekender '26 day 3 — brat club edits colliding with breakbeat pressure",
+    blendSub: "DnB India Massive Weekender '26 (Mar '26) // XCX",
+    gigLabel: "Mar '26 • DnB India Massive Weekender, Day 3",
+    venue: 'Koramangala Social // BLR',
+    date: '08 MAR 2026',
+    bpm: 160,
+    posterPhotoId: '1ICmVQVzeUbt7RjfndEtQt99JtGR8i6WC',
+    story:
+      'Blurring pop sensibility and underground drum weight during the Massive Weekender Day 3 sundowner.'
+  },
+
+  // 08. Feb '26: Redline #005 Open Decks (1 Clip)
+  '1Se_e_Xs8ckpZfdW52Fkd0cvsgYjkUwf8': {
+    meaningTitle: 'redline #005 open decks — putting homegrown underground raga weapons on the loudest rig',
+    blendSub: "Redline #005 Open Decks (Feb '26) // Raga (nosleepbuddy × Sir Kholkar)",
+    gigLabel: "Feb '26 • Redline #005 Open Decks",
+    venue: 'Redline #005 // Indiranagar Social, BLR',
+    date: 'FEB 2026',
     bpm: 136,
     story:
-      "Backing homegrown Indian underground producers at peak hour and watching the floor react like it's a global anthem.",
-    tracklist: [
-      { time: '00:00', artist: 'nosleepbuddy', title: 'Club Tool 01', bpm: 136 },
-      { time: '00:16', artist: 'Sir Kholkar', title: 'Percussive Weapon', bpm: 136 }
-    ]
+      'Stepping up to the Redline open decks and backing homegrown Indian underground producers at peak volume.'
   },
-  kendrick: {
-    meaningTitle: 'every voice in the room shouting the bar at 130 bpm',
-    blendSub: 'Kendrick Lamar // Club Refix',
-    venue: 'Peak-Time Floor // BLR',
-    date: 'CROWD ERUPTION',
-    bpm: 130,
+
+  // 09. Oct '25: Bass Essence v4 Contest Winner – Opened for the Night (Photo-Only Vinyl!)
+  '1cYyBAzkUILKaK7FsuuXLIcicdvZduTqd': {
+    meaningTitle: 'bass essence v4 — winning the dj contest & opening the night under the lasers',
+    blendSub: "Bass Essence v4 (Oct '25) // Contest Winner Opening Set [Photo Archive]",
+    gigLabel: "Oct '25 • Bass Essence v4 Contest Winner",
+    venue: 'Social // BLR',
+    date: 'OCT 2025',
+    bpm: 140,
+    posterPhotoId: '1cYyBAzkUILKaK7FsuuXLIcicdvZduTqd',
     story:
-      "Giving Kendrick's cadence a 130 BPM club spine so the whole room raps every syllable while dancing at double speed.",
-    tracklist: [
-      { time: '00:00', artist: 'Kendrick Lamar', title: 'Club Dubplate Flip', bpm: 130 }
-    ]
+      'Winning the Bass Essence v4 contest and setting the tone as opener for the night — locked in on the 4-deck setup under the red laser grid (shot by @_aarondawn_).'
   },
-  hush: {
+
+  // 10. Apr '25: Opener for Besharam, the desi IP of boh!b (3 Clips)
+  '1_TgNHJ31TmEMxPu1qHRrpgdDOO-YJYdG': {
+    meaningTitle: 'besharam ’25 — three decks locked: daft punk vocoders × karan aujla',
+    blendSub: "Besharam '25 (Apr '25) // Daft Punk + Karan Aujla",
+    gigLabel: "Apr '25 • Opener for Besharam (boh!b Desi IP)",
+    venue: "Besharam by boh!b // BLR",
+    date: 'APR 2025',
+    bpm: 128,
+    posterPhotoId: '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW',
+    story:
+      "Opening for boh!b's flagship desi party Besharam — French Touch vocoders driving the grid while Punjabi hooks ride the off-beat snare on Deck 3."
+  },
+  '1i-1mXo5c83tXpQgdwZTFD4iQL0q_AOWl': {
+    meaningTitle: 'besharam ’25 — sade’s velvet saxophone sliding into biggie & club groove',
+    blendSub: "Besharam '25 (Apr '25) // Nasty Girl × Smooth Operator",
+    gigLabel: "Apr '25 • Opener for Besharam (boh!b Desi IP)",
+    venue: "Besharam by boh!b // BLR",
+    date: 'APR 2025',
+    bpm: 124,
+    posterPhotoId: '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW',
+    story:
+      'Silky, cheeky, and right in the pocket during the Besharam opening set — letting Smooth Operator glide underneath Nasty Girl.'
+  },
+  '10Pg9io4yrtYGQErBpTuTQM1s1SNgicwF': {
+    meaningTitle: 'besharam ’25 — turning a nostalgic bollywood memory into an amapiano log-drum choir',
+    blendSub: "Besharam '25 (Apr '25) // Woman × Masakali (Amapiano Flip)",
+    gigLabel: "Apr '25 • Opener for Besharam (boh!b Desi IP)",
+    venue: "Besharam by boh!b // BLR",
+    date: 'APR 2025',
+    bpm: 114,
+    posterPhotoId: '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW',
+    story:
+      "Threading South African Amapiano log-drums and Doja Cat's bounce underneath A.R. Rahman's Masakali at Besharam — the whole floor sang every word."
+  },
+
+  // 11. Nov '24: Opener, Backdoor Parade @ Summer House (Photo-Only Vinyl!)
+  '1u-3NBHq8j1iXclvWeduZYS61eH72KJoa': {
+    meaningTitle: 'backdoor parade @ summer house — early delhi booth roots & 3-deck transitions',
+    blendSub: "Backdoor Parade @ Summer House (Nov '24) // Opening Set [Photo Archive]",
+    gigLabel: "Nov '24 • Opener, Backdoor Parade @ Summer House",
+    venue: 'Summer House Cafe // New Delhi',
+    date: 'NOV 2024',
+    bpm: 126,
+    posterPhotoId: '1u-3NBHq8j1iXclvWeduZYS61eH72KJoa',
+    story:
+      'Opening for Backdoor Parade at Summer House in Delhi — the exact photo featured on the cover of the Press Kit PDF, where my Delhi club chapters took flight.'
+  },
+
+  // 12. Sep '24: Supporting DJ for Flipside Vol 1 (headlined by Dhanji and The Siege) @ Nehru Place Social
+  '1U3Kq60LaY6OJ_f5EoaszUeiCdLsJp1lg': {
+    meaningTitle: 'flipside vol 1 @ nehru place social — sharing a bill with dhanji & the siege',
+    blendSub: "Flipside Vol 1 (Sep '24) // Supporting Set @ Nehru Place Social",
+    gigLabel: "Sep '24 • Flipside Vol 1 (Dhanji & The Siege) @ Nehru Place Social",
+    venue: 'Nehru Place Social // New Delhi',
+    date: 'SEP 2024',
+    bpm: 132,
+    story:
+      'Supporting DJ set for Flipside Vol 1 at Nehru Place Social (headlined by Dhanji and The Siege) — full circle from writing about Delhi hip-hop on Hot Chips to warming up the room for the culture.'
+  },
+
+  // 13. Signature Blends & Dubplates (4 Clips)
+  '1KL4HjVvltVhziUFkAYtuAT_WfjpTIDY7': {
+    meaningTitle: 'when 2008 croydon met 2024 london in a bangalore basement',
+    blendSub: 'Signature Blend // Benga × Fred Again..',
+    gigLabel: 'Signature Blend • UK Dubstep × Garage Pressure',
+    venue: 'BLR Club Dubplate',
+    date: 'DUBPLATE',
+    bpm: 140,
+    story:
+      'The exact second the room realized a 16-year-old Benga & Coki dubstep bassline could sit underneath Fred again.. & Baby Keem and tear the ceiling off.'
+  },
+  '1aRX7oN2kKeiAaajgpab5A5XGw15iSOui': {
+    meaningTitle: 'the drop that turned the front three rows into a pit',
+    blendSub: 'Signature Blend // Gxdswork × Eastern Jam',
+    gigLabel: 'Signature Blend • Chase & Status × Heavyweight Bass',
+    venue: 'BLR Club Dubplate',
+    date: 'DUBPLATE',
+    bpm: 145,
+    story:
+      "Eastern Jam's tabla-and-synth lead is already nuclear on a proper rig — flipping it into Gxdswork made the whole front row lose their minds in four bars."
+  },
+  '1mAARsQF_PI2jFvCumsuO_tLV-8oT3Ihp': {
     meaningTitle: '3 am eyes-closed rhythm when nobody wants to go home',
-    blendSub: 'Hush // Late-Night Roller',
-    venue: 'Dark Room // BLR',
-    date: '3:00 AM',
+    blendSub: 'Signature Blend // Hush (Late-Night Roller)',
+    gigLabel: 'Signature Blend • Hypnotic Percussive Club Roller',
+    venue: 'BLR Club Dubplate',
+    date: 'DUBPLATE',
     bpm: 133,
     story:
-      "Past 3 AM when you don't need big festival build-ups — just relentless, hypnotic percussive tension that keeps the room locked.",
-    tracklist: [
-      { time: '00:00', artist: 'easymanie crate', title: 'Hush (133 BPM Roller)', bpm: 133 }
-    ]
+      "Past 3 AM when you don't need big festival build-ups — just relentless, hypnotic percussive tension and a well-timed spinback."
   },
-  '5k0a1521': {
-    meaningTitle: 'no barrier between the booth and the sweatbox (part i)',
-    blendSub: 'Live Gig Cut // 5K0A1521',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 138,
-    story: 'Right up against the front row — when the booth and the dancefloor breathe at the exact same tempo.'
-  },
-  '5k0a1551': {
-    meaningTitle: 'watching the back of the room catch the same wave (part ii)',
-    blendSub: 'Live Gig Cut // 5K0A1551',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 138,
-    story: 'When it is not just the front row jumping anymore, but all the way to the back wall.'
-  },
-  '5k0a1598': {
-    meaningTitle: 'hands up before the second bar even lands',
-    blendSub: 'Live Gig Cut // 5K0A1598',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 140,
-    story: 'That split-second recognition on the floor right as the incoming track teases in the mix.'
-  },
-  '5k0a1601': {
-    meaningTitle: 'pure rhythm — zero chemicals needed',
-    blendSub: 'Live Gig Cut // 5K0A1601',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 140,
-    story: 'Fast-paced, spunky, and completely given to the drum pocket.'
-  },
-  '5k0a1623': {
-    meaningTitle: 'holding the tension for sixteen bars before letting go',
-    blendSub: 'Live Gig Cut // 5K0A1623',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 140,
-    story: 'Letting the percussion strip all the way back before bringing the sub-bass back in.'
-  },
-  '5k0a1629': {
-    meaningTitle: 'the reload they begged for twice',
-    blendSub: 'Live Gig Cut // 5K0A1629',
-    venue: 'BLR Club Session',
-    date: 'LIVE ROLL',
-    bpm: 142,
-    story: 'When a transition hits so hard the only respectful thing to do is wheel it back.'
-  },
-  '5k0a3982': {
-    meaningTitle: 'warehouse pressure when the tempo crosses 140',
-    blendSub: 'Warehouse Cut // 5K0A3982',
-    venue: 'Warehouse Session // BLR',
-    date: 'PEAK TIME',
-    bpm: 142,
-    story: 'Pushing the room into faster breakbeats and bassline weight without losing the groove.'
-  },
-  '5k0a4005': {
-    meaningTitle: 'locked in the pocket at peak hour',
-    blendSub: 'Warehouse Cut // 5K0A4005',
-    venue: 'Warehouse Session // BLR',
-    date: 'PEAK TIME',
-    bpm: 144,
-    story: 'Three channels active on the mixer, cutting between vocals and drums on the fly.'
-  },
-  '5k0a4065': {
-    meaningTitle: 'the longest unbroken run of the night',
-    blendSub: 'Warehouse Cut // 5K0A4065',
-    venue: 'Warehouse Session // BLR',
-    date: 'PEAK TIME',
-    bpm: 145,
-    story: 'Full-sprint club momentum where one blend feeds straight into the next.'
-  },
-  '5k0a7237': {
-    meaningTitle: 'when the whole room leans into the switch together',
-    blendSub: 'Late Night Cut // 5K0A7237',
-    venue: 'Late Night Sweatbox // BLR',
-    date: '2:30 AM',
-    bpm: 134,
-    story: 'No genre boundaries left — just bounce, sweat, and collective release.'
-  },
-  '5k0a7247': {
-    meaningTitle: 'that 2:45 am second wind',
-    blendSub: 'Late Night Cut // 5K0A7247',
-    venue: 'Late Night Sweatbox // BLR',
-    date: '2:45 AM',
-    bpm: 136,
-    story: 'When everyone thought they were tired until the next bassline dropped.'
-  },
-  '5k0a7285': {
-    meaningTitle: 'closing the room with every hand in the air',
-    blendSub: 'Late Night Cut // 5K0A7285',
-    venue: 'Late Night Sweatbox // BLR',
-    date: 'CLOSING',
-    bpm: 138,
-    story: 'Leaving zero energy on the table for the final stretch of the night.'
-  },
-  c2564: {
-    meaningTitle: 'over-the-shoulder in the booth: reading the room half a bar ahead',
-    blendSub: 'Booth Perspective // C2564',
-    venue: 'Direct Booth Cam // BLR',
-    date: 'LIVE SET',
-    bpm: 132,
-    story: 'Up close on the decks — quick fader cuts, cueing in the headphones, and feeding off the floor.'
+  '1J30c9dZsYWgc02fYx6M7JiBPzivSmwWa': {
+    meaningTitle: 'every voice in the room shouting the bar at 130 bpm',
+    blendSub: 'Signature Blend // Kendrick Lamar Club Refix',
+    gigLabel: 'Signature Blend • West Coast Rhythm × Peak-Time Refix',
+    venue: 'BLR Club Dubplate',
+    date: 'DUBPLATE',
+    bpm: 130,
+    story:
+      "Giving Kendrick's cadence a 130 BPM club spine so the whole room raps every syllable while dancing at double speed."
   }
 };
 
 /**
- * Default stories & side-tracklists for Section 3 (`03 / my sets`)
+ * Synced Gig Sets for Section 3 (`03 / my sets`) — Video Sets First, Then Photo-Only Gig Sets
  */
 export const GIG_GROUP_DEFAULTS = {
-  'BLRMassive // Peak-Time Basement Session I': {
-    venue: 'BLRMassive 052 // Bangalore',
-    date: 'MAY 2026',
+  "Dec '26 // Redline #013 (Indiranagar Social)": {
+    venue: 'Redline // 013 — Shaik & Friends @ Indiranagar Social, BLR',
+    date: '18 DEC 2026',
+    posterPhotoId: '1dDw7Itjk283xUQh7ncJBVSCH_7Suql0d',
     story:
-      "No barrier between the booth and the front row. Everyone in the room was there for fast breaks, UK bass, and zero-pretense dancing.",
+      'Open-to-close DnB / Dub / UKG pressure at Indiranagar Social alongside Shaik, Psykid, and Svysh.',
     tracklist: [
-      { time: '00:00', artist: 'Decemberkid', title: 'Addicted (Breaks Edit)', bpm: 136 },
-      { time: '04:15', artist: 'Joy Orbison', title: 'flight fm (easymanie Quick-Cut)', bpm: 138 },
-      { time: '08:40', artist: 'Chase & Status', title: 'Baddadan × Desi Perc Loop', bpm: 140 },
-      { time: '12:10', artist: 'Nia Archives', title: 'Baianá (160 Jungle Switch)', bpm: 160 }
+      { time: '00:00', artist: 'Peekaboo', title: '140 Dubstep Weapon (Redline Cut)', bpm: 140 },
+      { time: '03:20', artist: 'Hamdi × Taiki Nulight', title: 'Skanka / Counting VIP', bpm: 140 }
     ]
   },
-  'MassiveWeekender // Warehouse Session II': {
-    venue: "DnBIndia MassiveWeekender '26 Day 3 // BLR",
-    date: '2026 // DAY 3 WAREHOUSE',
+  "Nov '26 // Redline #012 (Svysh × easymanie)": {
+    venue: 'Redline // 012 @ Indiranagar Social (Ground Floor), BLR',
+    date: '14 NOV 2026',
+    posterPhotoId: '1QcLWelnqXXSovnbtxQtpf4PxrGH1tWn0',
     story:
-      "Day 3 of MassiveWeekender when legs should have been tired, but the tempo kept climbing from 135 breaks straight into 170 drum & bass pressure.",
+      'Svysh × easymanie B2B session on the Redline // 012 bill — bridging gritty 140 dubstep into rapid-fire 165 BPM jungle breaks.',
     tracklist: [
-      { time: '00:00', artist: 'Hamdi', title: 'Counting (Taiki Nulight VIP)', bpm: 140 },
-      { time: '03:50', artist: 'Flowdan & Bou', title: 'Baddadan / Streetside', bpm: 172 },
-      { time: '07:20', artist: 'Sub Focus & Dimension', title: 'Desire (Double Drop)', bpm: 174 }
+      { time: '00:00', artist: 'Nia Archives', title: 'Jungle Roller (Redline B2B Cut)', bpm: 165 },
+      { time: '04:10', artist: 'Chase & Status', title: 'Baddadan / Duppy', bpm: 174 }
     ]
   },
-  'Late Night Sweatbox // Session III': {
-    venue: 'Indiranagar Underground // BLR',
-    date: '2026 // 2:30 AM',
+  "Oct '26 // XO Night 2.0 @ Swing Lounge, HYD": {
+    venue: 'XO Night 2.0 @ Swing Lounge at The Loft, Hitech City, Hyderabad',
+    date: '09 OCT 2026',
+    posterPhotoId: '1n2rdxUWKpHDLkA-GBD5G1B81maRK_N76',
     story:
-      "That sweet spot past 2 AM where genre rules evaporate — bouncing from speed garage to Amapiano flips to classic hip-hop acapellas over 134 BPM drums.",
+      'A tribute night dedicated to The Weeknd (Feat. easymanie × Esskay) in Hyderabad — weaving dark XO R&B classics with club bounce.',
     tracklist: [
-      { time: '00:00', artist: 'Interplanetary Criminal', title: 'B.O.T.A. (Speed Garage Dub)', bpm: 136 },
-      { time: '03:30', artist: 'Salute', title: 'Wait For It (Percussion Flip)', bpm: 134 },
-      { time: '06:45', artist: 'Panjabi MC × UKG', title: 'Mundian To Bach Ke (2-Step Refix)', bpm: 134 }
+      { time: '00:00', artist: 'The Weeknd', title: 'House of Balloons / Kiss Land Club Blend', bpm: 120 },
+      { time: '04:00', artist: 'The Weeknd', title: 'Timeless / Often (HYD Edit)', bpm: 122 }
     ]
   },
-  'Bangalore Club Cut // Session IV': {
-    venue: 'Booth Perspective // BLR',
-    date: '2026 // LIVE DECK FOOTAGE',
+  "Jul '26 // Redline #010 (Indiranagar Social)": {
+    venue: 'Redline #010 @ Indiranagar Social, BLR',
+    date: 'JUL 2026',
     story:
-      "Up close on the decks — fast fader cuts, loop rolls, and reading the floor half a bar ahead.",
+      'Four high-voltage cuts from Redline #010 — colliding Don Toliver with Kaali Duniya, flipping Crank That, and pushing the sweatbox past 144 BPM.',
     tracklist: [
-      { time: '00:00', artist: 'Skrillex, Fred again.., Flowdan', title: 'Rumble (Breaks Edit)', bpm: 140 },
-      { time: '03:15', artist: 'Bicep', title: 'Glue (Breakbeat VIP)', bpm: 134 }
+      { time: '00:00', artist: 'Don Toliver × Kaali Duniya', title: 'Redline 142 Collision', bpm: 142 },
+      { time: '03:15', artist: 'Soulja Boy', title: 'Crank That (140 Bassline Flip)', bpm: 140 },
+      { time: '06:30', artist: 'easymanie crate', title: 'Whiplash (Peak-Hour Cut)', bpm: 144 }
+    ]
+  },
+  "May '26 // DnB India Bangalore Massive #052": {
+    venue: 'DnB India #BangaloreMassive 052 @ Indiranagar Social, BLR',
+    date: '29 MAY 2026',
+    posterPhotoId: '1dTJr6baiBTOcLrLCiJe1_NqVB54GZESI',
+    story:
+      'On the #BangaloreMassive 052 lineup alongside The Untitled One, Pia Collada, Savethefvce, and Cherrycola on the D&B Audiotechnik soundsystem.',
+    tracklist: [
+      { time: '00:00', artist: 'Benga', title: 'Croydon Dub Weight', bpm: 140 },
+      { time: '03:40', artist: 'Skin On Skin', title: 'Burn Dem Bridges (BLRMassive Cut)', bpm: 142 },
+      { time: '07:10', artist: 'easymanie selection', title: 'Display Only / Epoch / Killa Klassic / Morbid', bpm: 140 }
+    ]
+  },
+  "Mar '26 // DnB India Massive Weekender, Day 3": {
+    venue: "DnB India Massive Weekender '26 Day 3 @ Koramangala Social, BLR",
+    date: '08 MAR 2026',
+    posterPhotoId: '1ICmVQVzeUbt7RjfndEtQt99JtGR8i6WC',
+    story:
+      'Day 3 of Massive Weekender 2026 (DnBIndia × Social Sundowner) alongside Tapan Raj (MIDIval Punditz), The Untitled One, and Rasa.',
+    tracklist: [
+      { time: '00:00', artist: 'System Of A Down', title: 'Chop Suey (DnB Bootleg)', bpm: 172 },
+      { time: '03:50', artist: 'easymanie crate', title: 'Pythons', bpm: 168 },
+      { time: '07:20', artist: 'Charli XCX', title: 'Club Classics / XCX Edit', bpm: 160 }
+    ]
+  },
+  "Feb '26 // Redline #005 Open Decks": {
+    venue: 'Redline #005 Open Decks @ Indiranagar Social, BLR',
+    date: 'FEB 2026',
+    story:
+      'Open decks session at Redline #005 — testing homegrown underground blends (nosleepbuddy × Sir Kholkar) on a loud club system.',
+    tracklist: [
+      { time: '00:00', artist: 'nosleepbuddy × Sir Kholkar', title: 'Raga Underground Blend', bpm: 136 }
+    ]
+  },
+  "Apr '25 // Besharam (boh!b Desi IP)": {
+    venue: "Besharam (boh!b's Desi IP) // Opener",
+    date: 'APR 2025',
+    posterPhotoId: '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW',
+    story:
+      "Opening set for boh!b's desi club night Besharam — three-way blends across Daft Punk × Karan Aujla, Sade × Biggie, and Doja Cat × Masakali Amapiano.",
+    tracklist: [
+      { time: '00:00', artist: 'Daft Punk × Karan Aujla', title: 'Harder Better × Ghode Chitte × Kudiyan Brown', bpm: 128 },
+      { time: '03:30', artist: 'Sade × Notorious B.I.G.', title: 'Nasty Girl × Smooth Operator', bpm: 124 },
+      { time: '06:45', artist: 'Doja Cat × A.R. Rahman', title: 'Woman × Masakali (Amapiano Flip)', bpm: 114 }
+    ]
+  },
+  "Sep '24 // Flipside Vol 1 @ Nehru Place Social": {
+    venue: 'Flipside Vol 1 (headlined by Dhanji & The Siege) @ Nehru Place Social, Delhi',
+    date: 'SEP 2024',
+    story:
+      'Supporting DJ set for Flipside Vol 1 at Nehru Place Social, warming up the stage for Dhanji and The Siege.',
+    tracklist: [
+      { time: '00:00', artist: 'easymanie', title: 'Flipside Vol 1 Live Set Cut', bpm: 132 }
+    ]
+  },
+  'Signature Blends & Dubplates': {
+    venue: 'Studio & Club Dubplates // BLR',
+    date: 'ARCHIVE BLENDS',
+    story:
+      'Cross-continent collisions between UK dubstep, garage, hip-hop, and Indian sounds.',
+    tracklist: [
+      { time: '00:00', artist: 'Benga & Coki × Fred again..', title: 'Night × leavemealone', bpm: 140 },
+      { time: '03:10', artist: 'Chase & Status', title: 'Gxdswork × Eastern Jam', bpm: 145 },
+      { time: '06:20', artist: 'Kendrick Lamar', title: '130 BPM Club Dubplate', bpm: 130 },
+      { time: '09:00', artist: 'easymanie crate', title: 'Hush (133 BPM Roller)', bpm: 133 }
+    ]
+  },
+  "May '26 // Aqua Sunday Sundowner (The Park, BLR)": {
+    venue: 'Aqua Sunday Sundowner @ The Park, Bengaluru (B2B Shor Bagh)',
+    date: '24 MAY 2026',
+    posterPhotoId: '1gzHMK1v-t5q1GZoAg-gkpp_GNecSnulg',
+    story:
+      'Poolside sundowner B2B with Shor Bagh at Aqua, The Park — R&B, Amapiano log-drums, and hip-hop grooves from 5 PM onwards.',
+    tracklist: [
+      { time: '00:00', artist: 'Amapiano × R&B Selection', title: 'Aqua Sundowner B2B Groove', bpm: 116 }
+    ]
+  },
+  "Oct '25 // Bass Essence v4 (Contest Winner)": {
+    venue: 'Bass Essence v4 (Contest Winner – Opened for the Night)',
+    date: 'OCT 2025',
+    posterPhotoId: '1cYyBAzkUILKaK7FsuuXLIcicdvZduTqd',
+    story:
+      'Won the Bass Essence v4 DJ contest and opened the night under the lasers.',
+    tracklist: [
+      { time: '00:00', artist: 'easymanie', title: 'Bass Essence v4 Opening Set', bpm: 140 }
+    ]
+  },
+  "Nov '24 // Backdoor Parade @ Summer House": {
+    venue: 'Backdoor Parade @ Summer House Cafe, New Delhi',
+    date: 'NOV 2024',
+    posterPhotoId: '1u-3NBHq8j1iXclvWeduZYS61eH72KJoa',
+    story:
+      'Opening set for Backdoor Parade at Summer House in Delhi.',
+    tracklist: [
+      { time: '00:00', artist: 'easymanie', title: 'Summer House Opening Selections', bpm: 126 }
     ]
   }
 };
@@ -448,32 +668,52 @@ export const GENRE_PADS = [
 ];
 
 export function enrichVinylRecord(rawVinyl) {
-  const lowerName = (rawVinyl.fileName || '').toLowerCase();
-  let matchedOverride = null;
-  for (const [key, val] of Object.entries(VINYL_OVERRIDES)) {
-    if (lowerName.includes(key.toLowerCase()) || rawVinyl.id === key) {
-      matchedOverride = val;
-      break;
+  // 1. Direct match by immutable Google Drive ID first
+  let matchedOverride = VINYL_OVERRIDES[rawVinyl.id] || null;
+
+  // 2. Fallback match by filename substring if a new file is uploaded
+  if (!matchedOverride) {
+    const lowerName = (rawVinyl.fileName || '').toLowerCase();
+    for (const [key, val] of Object.entries(VINYL_OVERRIDES)) {
+      if (lowerName.includes(key.toLowerCase())) {
+        matchedOverride = val;
+        break;
+      }
     }
   }
+
   const groupDefault = GIG_GROUP_DEFAULTS[rawVinyl.gigGroup] || {
     venue: 'Bangalore Club Archive // BLR',
     date: 'LIVE SESSION',
-    story:
-      'Load this vinyl onto the platter to play the clip and scratch it backwards or forwards.',
+    story: 'Load this vinyl onto the platter to inspect the gig moment.',
     tracklist: [
-      { time: '00:00', artist: 'easymanie', title: `${rawVinyl.title} (Live Club Dubplate)`, bpm: rawVinyl.bpm || 134 }
+      { time: '00:00', artist: 'easymanie', title: `${rawVinyl.title} (Live Club Dubplate)`, bpm: rawVinyl.bpm || 138 }
     ]
   };
 
+  const posterPhotoId = matchedOverride?.posterPhotoId || rawVinyl.posterPhotoId || groupDefault.posterPhotoId || null;
+  const posterUrl = posterPhotoId
+    ? `./public/media/posters/${posterPhotoId}.jpg`
+    : rawVinyl.posterUrl || `./public/media/posters/${rawVinyl.id}.jpg`;
+
+  const playUrl =
+    (rawVinyl.mediaType || 'video') === 'photo'
+      ? rawVinyl.localUrl
+      : rawVinyl.playUrl || `./public/media/cuts/${rawVinyl.id}.mp4`;
+
   return {
     ...rawVinyl,
+    mediaType: rawVinyl.mediaType || 'video',
+    playUrl,
+    posterPhotoId,
+    posterUrl,
+    gigLabel: matchedOverride?.gigLabel || rawVinyl.gigGroup || 'Live Gig Selection',
     meaningTitle: matchedOverride?.meaningTitle || rawVinyl.title.toLowerCase(),
     blendSub: matchedOverride?.blendSub || rawVinyl.title,
     title: matchedOverride?.meaningTitle || rawVinyl.title,
     venue: matchedOverride?.venue || groupDefault.venue,
     date: matchedOverride?.date || groupDefault.date,
-    bpm: matchedOverride?.bpm || rawVinyl.bpm || 134,
+    bpm: matchedOverride?.bpm || rawVinyl.bpm || 138,
     story: matchedOverride?.story || groupDefault.story,
     tracklist: matchedOverride?.tracklist || groupDefault.tracklist
   };
