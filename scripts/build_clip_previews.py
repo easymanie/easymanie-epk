@@ -36,11 +36,22 @@ def build(video: Path) -> str:
     return f"  [ok] {video.stem}: {poster.stat().st_size // 1024} KB still, {audio.stat().st_size // 1024} KB audio"
 
 
+def build_photo_poster(photo: Path) -> str:
+    poster = POSTERS / f"{photo.stem}.jpg"
+    if not poster.exists():
+        crop = "crop='min(iw,ih)':'min(iw,ih)',scale=400:400"
+        run_ffmpeg(["-i", str(photo), "-frames:v", "1", "-vf", crop, "-q:v", "4"], poster)
+    return f"  [ok] photo label {photo.stem}: {poster.stat().st_size // 1024} KB still"
+
+
 if __name__ == "__main__":
     POSTERS.mkdir(parents=True, exist_ok=True)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     videos = sorted((MEDIA / "videos").glob("*.mp4"))
+    photos = sorted((MEDIA / "photos").glob("*.jpg"))
     with ThreadPoolExecutor(max_workers=4) as pool:
         for line in pool.map(build, videos):
             print(line)
-    print(f"Done: {len(videos)} clips.")
+        for line in pool.map(build_photo_poster, photos):
+            print(line)
+    print(f"Done: {len(videos)} clips and {len(photos)} photo/poster labels.")
