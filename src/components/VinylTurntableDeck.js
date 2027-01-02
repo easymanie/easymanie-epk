@@ -124,6 +124,13 @@ export class VinylTurntableDeck {
 
             <!-- Center Circle -->
             <button class="wheel-center-btn" id="wheel-center-btn" type="button">
+              <img
+                class="turntable-center-cover-img"
+                id="turntable-center-cover-img"
+                alt=""
+                decoding="async"
+                draggable="false"
+              />
               <span class="turntable-spindle-pin"></span>
               <div class="center-label-group" id="center-label-group">
                 <span class="center-index-kicker" id="wheel-center-kicker">01</span>
@@ -142,6 +149,7 @@ export class VinylTurntableDeck {
     this.wheelEl = this.container.querySelector('#click-wheel-outer');
     this.rotatorEl = this.container.querySelector('#wheel-rotation-disc');
     this.groovesEl = this.container.querySelector('#wheel-vinyl-grooves');
+    this.centerCoverImgEl = this.container.querySelector('#turntable-center-cover-img');
     this.labelGroupEl = this.container.querySelector('#center-label-group');
     this.centerKickerEl = this.container.querySelector('#wheel-center-kicker');
     this.centerMainEl = this.container.querySelector('#wheel-center-main');
@@ -384,6 +392,17 @@ export class VinylTurntableDeck {
     this.tonearmEl.classList.toggle('tonearm-hover-rim', isTonearmHover);
     this.tonearmEl.classList.toggle('tonearm-engaged', isStylusInGroove);
 
+    if (this.centerCoverImgEl && this.activeVinyl) {
+      const coverUrl =
+        this.activeVinyl.posterUrl ||
+        (this.activeVinyl.hasLocalVideo !== false
+          ? `./public/media/posters/${this.activeVinyl.id}.jpg`
+          : this.activeVinyl.driveThumbUrl || '');
+      if (coverUrl && this.centerCoverImgEl.getAttribute('src') !== coverUrl) {
+        this.centerCoverImgEl.src = coverUrl;
+      }
+    }
+
     if (stage === 0) {
       this.angle = this.activeIndex * 90;
       this.renderRotationTransform();
@@ -476,6 +495,9 @@ export class VinylTurntableDeck {
     if (this.rotatorEl) this.rotatorEl.style.transform = rot;
     if (this.groovesEl && this.mode === 'turntable') {
       this.groovesEl.style.transform = rot;
+    }
+    if (this.centerCoverImgEl && this.mode === 'turntable') {
+      this.centerCoverImgEl.style.transform = rot;
     }
   }
 
