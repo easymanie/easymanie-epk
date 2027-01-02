@@ -16,7 +16,7 @@ import {
   GENRE_PADS,
   enrichVinylRecord
 } from './data/epkOverrides.js';
-import { VinylTurntableDeck } from './components/VinylTurntableDeck.js';
+import { VinylTurntableDeck } from './components/VinylTurntableDeck.js?v=45';
 import { renderPlaylistClubMixer, mixerEngine } from './components/PlaylistClubMixer.js';
 import { soundEngine } from './audio/clickSoundEngine.js';
 import { getSpotifyTelemetry } from './services/spotify.js';
@@ -47,16 +47,19 @@ const state = {
   // 01: about me photo index
   photoIndex: 0,
 
-  // 02: my clips (Morphing Turntable + Up-to-Down 21-Vinyl Disc Crate)
+  // 02: my clips (Morphing Turntable + Up-to-Down Vinyl Disc Crate)
   clipIndex: 0,
   isVinylLoaded: false,
   isPlaying: false,
   cuePhase: 'idle', // 'idle' | 'placing' | 'cueing' | 'lead-in' | 'spinning-up' | 'playing' | 'braking' | 'paused' | 'lifting'
   isMuted: false,
+  clipCues: {},
+  isPreviewingCueRange: false,
 
   // 03: my sets
   sets: [],
   setIndex: 0,
+  setSubClipIndex: 0,
 
   // 04: my playlists
   playlistViewTab: 'library', // 'library' (Primary default) | 'mixer' (Secondary 2-Deck Club Console)
@@ -329,36 +332,137 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function buildSetsFromVinyls(vinyls) {
+function getShortClipTabLabel(clip, idx) {
+  const num = String(idx + 1).padStart(2, '0');
+  const raw = clip.blendSub || clip.title || clip.fileName || `Clip ${num}`;
+  const parts = raw.split('//');
+  const suffix = parts.length > 1 ? parts[parts.length - 1].trim() : raw.trim();
+  return `${num} · ${suffix}`;
+}
+
+function buildGigVinyls(allClips) {
   const groups = Object.entries(GIG_GROUP_DEFAULTS);
-  return groups.map(([groupName, meta], idx) => {
-    const matchingClips = vinyls.filter((v) => v.gigGroup === groupName);
-    const primaryClip = matchingClips[0] || vinyls[idx % Math.max(1, vinyls.length)];
-    return {
-      id: `set-${idx + 1}`,
-      index: `0${idx + 1}`,
-      title: meta.venue.split('//')[0].trim(),
+  const gigVinyls = [];
+
+  for (const [groupName] of groups) {
+    const matching = allClips.filter((v) => v.gigGroup === groupName);
+    if (!matching.length) continue;
+    const primary = matching[0];
+    const catalogNo = `EM-${String(gigVinyls.length + 1).padStart(3, '0')}`;
+    gigVinyls.push({
+      ...primary,
+      catalogNo,
+      gigGroup: groupName,
+      clips: matching,
+      activeSubClipIndex: 0
+    });
+  }
+  return gigVinyls;
+}
+
+function buildSetsFromVinyls(allClips) {
+  const groups = Object.entries(GIG_GROUP_DEFAULTS);
+  const sets = [];
+  for (const [groupName, meta] of groups) {
+    const matchingClips = allClips.filter((v) => v.gigGroup === groupName);
+    if (!matchingClips.length) continue;
+    const primaryClip = matchingClips[0];
+    const shortTitle = groupName.includes('//') ? groupName.split('//')[1].trim() : meta.venue.split('//')[0].trim();
+    sets.push({
+      id: `set-${sets.length + 1}`,
+      index: String(sets.length + 1).padStart(2, '0'),
+      title: shortTitle,
       venue: meta.venue,
       date: meta.date,
       story: meta.story,
       tracklist: meta.tracklist,
       clip: primaryClip,
       allClips: matchingClips
-    };
-  });
+    });
+  }
+  return sets;
 }
 
 async function loadManifest() {
   try {
+    const localSaved = localStorage.getItem('easymanie_clip_cues');
+    if (localSaved) {
+      state.clipCues = JSON.parse(localSaved) || {};
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const cueRes = await fetch(`/api/clip-cues?t=${Date.now()}`);
+    if (cueRes.ok) {
+      const cueJson = await cueRes.json();
+      if (cueJson?.cues && typeof cueJson.cues === 'object') {
+        state.clipCues = { ...state.clipCues, ...cueJson.cues };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
     const res = await fetch(`./src/data/driveManifest.json?t=${Date.now()}`);
     const data = await res.json();
     state.manifest = data;
-    state.vinyls = (data.vinyls || []).map(enrichVinylRecord);
+    const allEnrichedClips = (data.vinyls || [])
+      .map(enrichVinylRecord)
+      .filter((v) => state.clipCues[v.id]?.keep !== false);
+    state.allClips = allEnrichedClips;
+    state.vinyls = buildGigVinyls(allEnrichedClips);
     state.photos = data.photos || [];
-    state.sets = buildSetsFromVinyls(state.vinyls);
+    state.sets = buildSetsFromVinyls(allEnrichedClips);
   } catch (err) {
     console.warn('[main] Could not load driveManifest.json:', err.message);
   }
+}
+
+function formatCueTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '--:--.-';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const tenths = Math.floor((sec - Math.floor(sec)) * 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${tenths}`;
+}
+
+function getCueEntry(clip) {
+  if (!clip) return { cueIn: null, cueOut: null, keep: true };
+  const existing = state.clipCues[clip.id];
+  return {
+    id: clip.id,
+    fileName: clip.fileName,
+    gigGroup: clip.gigGroup,
+    blendSub: clip.blendSub,
+    cueIn: existing && Number.isFinite(existing.cueIn) ? existing.cueIn : null,
+    cueOut: existing && Number.isFinite(existing.cueOut) ? existing.cueOut : null,
+    keep: existing && typeof existing.keep === 'boolean' ? existing.keep : true
+  };
+}
+
+function saveCueEntry(clip, patch) {
+  if (!clip) return;
+  const current = getCueEntry(clip);
+  const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+  if (Number.isFinite(next.cueIn) && Number.isFinite(next.cueOut) && next.cueOut < next.cueIn) {
+    const tmp = next.cueIn;
+    next.cueIn = next.cueOut;
+    next.cueOut = tmp;
+  }
+  state.clipCues[clip.id] = next;
+  try {
+    localStorage.setItem('easymanie_clip_cues', JSON.stringify(state.clipCues));
+  } catch {
+    // ignore
+  }
+  fetch('/api/clip-cues', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(next)
+  }).catch(() => {});
+  updateSeekAndCueVisuals();
 }
 
 function formatTime(sec) {
@@ -706,7 +810,7 @@ function renderSectionIntoHolder(sectionHolder, sectionId) {
     sectionHolder.innerHTML = `
       <div class="clips-crate-column">
         <div class="crate-top-nav">
-          <span>02 / my clips — flip crate up & down (${state.vinyls.length} vinyls)</span>
+          <span>02 / my clips — 1 vinyl per gig (${state.vinyls.length} gigs • ${state.allClips?.length || state.vinyls.length} clips)</span>
           <button class="screen-back-btn" id="screen-back-btn" type="button">‹ morph back to wheel</button>
         </div>
         <div id="clips-dynamic-mount">${buildClipsHtml()}</div>
@@ -792,32 +896,50 @@ async function loadSelectedClipOntoTurntable() {
   const activeClip = state.vinyls[state.clipIndex];
   if (!activeClip) return;
 
+  const isPhotoVinyl = activeClip.mediaType === 'photo';
   const token = ++activeCueToken;
   soundEngine.stopLeadInCrackle();
 
-  // BEAT A (0ms): Fade Overmono out over ~0.45s while pulling 12" out of paper sleeve
+  // BEAT A (0ms): Pull 12" out of paper sleeve (duck Overmono only if playing a video clip with audio)
   state.isVinylLoaded = true;
   state.isPlaying = false;
   state.cuePhase = 'placing';
 
-  duckThemeForClipVideo(true, 450);
+  if (!isPhotoVinyl) {
+    duckThemeForClipVideo(true, 450);
+    soundEngine.preloadTrackScratchBuffer(getClipScratchUrl(activeClip));
+  }
   soundEngine.playSleeveSlide(0.38);
-  soundEngine.preloadTrackScratchBuffer(getClipScratchUrl(activeClip));
 
   const v = getActiveVideoEl();
+  const imgEl = document.getElementById('active-pulled-photo');
+  if (imgEl) {
+    if (isPhotoVinyl) {
+      imgEl.src = activeClip.localUrl || activeClip.driveThumbUrl || '';
+      imgEl.hidden = false;
+    } else {
+      imgEl.hidden = true;
+    }
+  }
   if (v) {
     v.pause();
-    if (!v.src || !v.src.includes(activeClip.id)) {
-      v.src = activeClip.localUrl;
-      v.load();
-    }
-    enableAnalogVinylPitchMode(v);
-    v.muted = state.isMuted;
-    v.volume = 0;
-    try {
-      v.currentTime = 0;
-    } catch {
-      // ignore if metadata still loading
+    if (isPhotoVinyl) {
+      v.hidden = true;
+    } else {
+      v.hidden = false;
+      const targetPlayUrl = getClipPlaybackUrl(activeClip);
+      if (!v.src || !v.src.includes(activeClip.id)) {
+        v.src = targetPlayUrl;
+        v.load();
+      }
+      enableAnalogVinylPitchMode(v);
+      v.muted = state.isMuted;
+      v.volume = 0;
+      try {
+        v.currentTime = 0;
+      } catch {
+        // ignore if metadata still loading
+      }
     }
   }
 
@@ -829,7 +951,7 @@ async function loadSelectedClipOntoTurntable() {
   if (token !== activeCueToken) return;
   soundEngine.playPlatterSettle();
 
-  // BEAT C (220ms): Swing tonearm out over the outer lead-in rim while Overmono melts into silence
+  // BEAT C (220ms): Swing tonearm out over the outer lead-in rim
   await wait(100);
   if (token !== activeCueToken) return;
   state.cuePhase = 'cueing';
@@ -855,6 +977,16 @@ async function loadSelectedClipOntoTurntable() {
   soundEngine.playStartStopButton();
   updateCrateInPlace();
   syncTurntableMode();
+
+  if (isPhotoVinyl) {
+    await wait(240);
+    if (token !== activeCueToken) return;
+    soundEngine.stopLeadInCrackle();
+    state.cuePhase = 'playing';
+    updateCrateInPlace();
+    syncTurntableMode();
+    return;
+  }
 
   const liveVideo = getActiveVideoEl();
   if (liveVideo) {
@@ -968,6 +1100,12 @@ async function handlePlayPause() {
     return;
   }
 
+  const activeClip = state.vinyls[state.clipIndex];
+  if (activeClip?.mediaType === 'photo') {
+    await unloadClipFromTurntable();
+    return;
+  }
+
   const v = getActiveVideoEl();
   if (!v) return;
 
@@ -1054,18 +1192,36 @@ function getFillerMeaningText(clip) {
 }
 
 // Lightweight stand-ins for the full-size clips, built by `scripts/build_clip_previews.py`
+// Uses the Gig Poster whenever available (`clip.posterUrl`), falling back to the clip's own frame or photo!
 function getClipPosterUrl(clip) {
+  if (!clip) return '';
+  if (clip.posterUrl) return clip.posterUrl;
   return clip.hasLocalVideo !== false ? `./public/media/posters/${clip.id}.jpg` : clip.driveThumbUrl || '';
 }
 
+function getGigFullPosterUrl(clip) {
+  if (!clip) return '';
+  if (clip.posterPhotoId) return `./public/media/photos/${clip.posterPhotoId}.jpg`;
+  return getClipPosterUrl(clip);
+}
+
+function getClipPlaybackUrl(clip) {
+  if (!clip) return '';
+  if (clip.mediaType === 'photo') return clip.localUrl || clip.driveThumbUrl || '';
+  return clip.playUrl || clip.localUrl || '';
+}
+
 function getClipScratchUrl(clip) {
-  return clip && clip.hasLocalVideo !== false ? `./public/media/scratch-audio/${clip.id}.m4a` : null;
+  if (!clip || clip.mediaType === 'photo') return null;
+  return clip.hasLocalVideo !== false ? `./public/media/scratch-audio/${clip.id}.m4a` : null;
 }
 
 function getClipDownloadMeta(clip) {
   if (!clip) {
-    return { href: '#', filename: 'easymanie-clip.mp4', isExternal: false };
+    return { href: '#', filename: 'easymanie-clip.mp4', isExternal: false, ext: '.mp4' };
   }
+  const isPhoto = clip.mediaType === 'photo';
+  const ext = isPhoto ? '.jpg' : '.mp4';
   const rawLabel = clip.blendSub || clip.title || clip.fileName || clip.catalogNo || 'clip';
   const slug = String(rawLabel)
     .toLowerCase()
@@ -1073,14 +1229,16 @@ function getClipDownloadMeta(clip) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 44);
   const cat = String(clip.catalogNo || 'clip').toLowerCase();
-  const filename = `easymanie-${cat}-${slug || 'clip'}.mp4`;
-  if (clip.hasLocalVideo !== false && clip.localUrl) {
-    return { href: clip.localUrl, filename, isExternal: false };
+  const filename = `easymanie-${cat}-${slug || 'media'}${ext}`;
+  const hasLocal = isPhoto ? clip.hasLocalPhoto !== false : clip.hasLocalVideo !== false;
+  if (hasLocal && clip.localUrl) {
+    return { href: clip.localUrl, filename, isExternal: false, ext };
   }
   return {
     href: clip.driveDownloadUrl || clip.localUrl || '#',
     filename,
-    isExternal: true
+    isExternal: true,
+    ext
   };
 }
 
@@ -1096,6 +1254,78 @@ function getPhotoDownloadFilename(photoObj, fallbackIdx = 1) {
   return `easymanie-press-${idxStr}-${slug || 'photo'}.jpg`;
 }
 
+function renderSubClipSwitcherHtml(vinyl) {
+  const subClips = vinyl?.clips || [];
+  if (subClips.length <= 1) return '';
+  const activeSubIdx = vinyl.activeSubClipIndex || 0;
+  return `
+    <div class="gig-subclip-switcher">
+      <span class="subclip-switcher-label">clips from this gig (${subClips.length}):</span>
+      <div class="subclip-pills-row">
+        ${subClips
+          .map(
+            (sc, sIdx) => `
+          <button
+            class="crate-idx-pill subclip-pill ${sIdx === activeSubIdx ? 'active' : ''}"
+            data-subclip-idx="${sIdx}"
+            type="button"
+            title="${sc.blendSub}"
+          >
+            ${getShortClipTabLabel(sc, sIdx)}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function selectSubClipOnActiveVinyl(subIdx) {
+  const activeVinyl = state.vinyls[state.clipIndex];
+  if (!activeVinyl || !Array.isArray(activeVinyl.clips)) return;
+  const clamped = Math.max(0, Math.min(activeVinyl.clips.length - 1, subIdx));
+  const chosen = activeVinyl.clips[clamped];
+  if (!chosen) return;
+
+  const preservedCatalog = activeVinyl.catalogNo;
+  const preservedClips = activeVinyl.clips;
+  Object.assign(activeVinyl, chosen, {
+    catalogNo: preservedCatalog,
+    clips: preservedClips,
+    activeSubClipIndex: clamped
+  });
+
+  soundEngine.playCuePadClick(860);
+
+  if (state.isVinylLoaded && activeVinyl.mediaType !== 'photo') {
+    soundEngine.preloadTrackScratchBuffer(getClipScratchUrl(activeVinyl));
+    const v = getActiveVideoEl();
+    if (v) {
+      v.pause();
+      v.src = getClipPlaybackUrl(activeVinyl);
+      v.load();
+      enableAnalogVinylPitchMode(v);
+      v.muted = state.isMuted;
+      v.playbackRate = 1.0;
+      v.volume = 1.0;
+      v.play().catch(() => {});
+      state.isPlaying = true;
+      state.cuePhase = 'playing';
+    }
+  }
+
+  const activeDiscImg = document.querySelector(
+    `.vinyl-record-unit[data-vinyl-idx="${state.clipIndex}"] .disc-center-label-window img`
+  );
+  if (activeDiscImg) {
+    activeDiscImg.src = getClipPosterUrl(activeVinyl);
+  }
+
+  updateCrateInPlace();
+  syncTurntableMode();
+}
+
 function buildClipsHtml() {
   const total = state.vinyls.length;
   const activeClip = state.vinyls[state.clipIndex] || state.vinyls[0];
@@ -1104,13 +1334,22 @@ function buildClipsHtml() {
   }
   const dlMeta = getClipDownloadMeta(activeClip);
   const dlTargetAttrs = dlMeta.isExternal ? 'target="_blank" rel="noopener"' : `download="${dlMeta.filename}"`;
+  const isActivePhoto = activeClip.mediaType === 'photo';
+  const subClipBarHtml = renderSubClipSwitcherHtml(activeClip);
 
-  // Render all 21 pure round 12" Vinyl Discs (zero rectangular boxes on the discs!)
+  // Render 1 pure round 12" Vinyl Disc per Gig (videos first, then photo-only gigs!)
   const allDiscsHtml = state.vinyls
     .map((item, idx) => {
       const offsetStr = computeCrateOffset(idx, state.clipIndex, total);
       const isFront = idx === state.clipIndex;
       const isLoaded = isFront && state.isVinylLoaded;
+      const clipCount = item.clips?.length || 1;
+      const rimBadge =
+        item.mediaType === 'photo'
+          ? `${item.catalogNo} • GIG PHOTO`
+          : clipCount > 1
+            ? `${item.catalogNo} • ${clipCount} CLIPS`
+            : `${item.catalogNo} • ${item.bpm} BPM`;
 
       return `
         <div
@@ -1120,7 +1359,7 @@ function buildClipsHtml() {
         >
           <div class="crate-vinyl-disc-body">
             <div class="disc-wax-sheen"></div>
-            <span class="disc-top-rim-tag">${item.catalogNo} • ${item.bpm} BPM</span>
+            <span class="disc-top-rim-tag">${rimBadge}</span>
 
             <div class="disc-center-label-window">
               <img src="${getClipPosterUrl(item)}" alt="" decoding="async" draggable="false" />
@@ -1134,7 +1373,7 @@ function buildClipsHtml() {
 
   return `
     <div class="clips-crate-wrapper ${state.isVinylLoaded ? 'is-vinyl-pulled' : ''}" id="clips-crate-wrapper">
-      <!-- 1A. Big Pulled-Up Video Stage (Expands when any Vinyl is Pulled Up from the Crate!) -->
+      <!-- 1A. Big Pulled-Up Video / Photo Stage (Expands when any Vinyl is Pulled Up from the Crate!) -->
       <div class="pulled-vinyl-video-stage" id="pulled-vinyl-video-stage" data-cue-state="playing">
         <div class="pulled-video-topbar">
           <span id="pulled-video-title">
@@ -1146,24 +1385,76 @@ function buildClipsHtml() {
               id="btn-stage-download-clip"
               href="${dlMeta.href}"
               ${dlTargetAttrs}
-              title="Download this clip (.mp4) for promos"
+              title="Download this gig media (${dlMeta.ext}) for promos"
             >
-              ↓ download clip (.mp4)
+              ↓ download (${dlMeta.ext})
             </a>
             <button class="screen-back-btn" id="btn-put-back-crate" type="button">
               ▾ put vinyl back in crate
             </button>
           </div>
         </div>
+        <div id="pulled-subclip-mount">${subClipBarHtml}</div>
         <div class="pulled-video-viewport">
           <video
             id="active-pulled-video"
-            src="${activeClip.localUrl}"
+            src="${isActivePhoto ? '' : getClipPlaybackUrl(activeClip)}"
             playsinline
             loop
             ${state.isMuted ? 'muted' : ''}
             preload="metadata"
+            ${isActivePhoto ? 'hidden' : ''}
           ></video>
+          <img
+            id="active-pulled-photo"
+            class="pulled-stage-photo"
+            src="${isActivePhoto ? activeClip.localUrl : ''}"
+            alt="${activeClip.blendSub}"
+            ${isActivePhoto ? '' : 'hidden'}
+          />
+        </div>
+
+        <!-- Directly Below Video Clip: Scrollable Seekbar + Transport -->
+        <div class="pulled-video-seek-dock">
+          <div
+            class="thin-progress-track is-interactive-seek"
+            id="clip-progress-track"
+            title="Drag left/right or scroll two fingers on seekbar to scrub"
+          >
+            <div class="thin-progress-rail">
+              <div class="thin-progress-fill" id="clip-progress-fill"></div>
+            </div>
+            <div class="clip-seek-playhead" id="clip-progress-thumb" style="left:0%"></div>
+          </div>
+
+          <div class="meaning-transport-row">
+            <span id="clip-time-readout">
+              ${
+                state.isVinylLoaded
+                  ? '00:00.0 / 00:00.0 — spin left turntable or scroll seekbar to scrub'
+                  : 'scroll crate up/down to browse — click front vinyl to pull up big video'
+              }
+            </span>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+              <button class="text-link-btn" id="btn-clip-rew" type="button">‹‹ scratch back</button>
+              <button class="text-link-btn active" id="btn-clip-play" type="button">
+                ${state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play'}
+              </button>
+              <button class="text-link-btn" id="btn-clip-fwd" type="button">scratch fwd ››</button>
+              <button class="text-link-btn" id="btn-clip-mute" type="button">
+                ${state.isMuted ? 'unmute' : 'mute'}
+              </button>
+              <a
+                class="text-link-btn"
+                id="btn-clip-download"
+                href="${dlMeta.href}"
+                ${dlTargetAttrs}
+                title="Download this video clip (.mp4)"
+              >
+                ↓ download .mp4
+              </a>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1174,9 +1465,10 @@ function buildClipsHtml() {
         </div>
         <aside class="crate-side-note">
           <strong id="crate-counter-text">vinyl ${String(state.clipIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}</strong>
+          <span id="crate-side-gig-label" style="color:var(--fg-muted);font-size:0.7rem">${activeClip.gigLabel || activeClip.gigGroup}</span>
           <span id="crate-side-clip-name" style="color:var(--fg)">${activeClip.blendSub}</span>
           <span>scroll up / down to flip crate ↕</span>
-          <span style="color:var(--fg-dim)">click front vinyl to pull up video ▲</span>
+          <span style="color:var(--fg-dim)">click front vinyl to pull up ${isActivePhoto ? 'photo' : 'video'} ▲</span>
         </aside>
       </div>
 
@@ -1193,9 +1485,9 @@ function buildClipsHtml() {
             id="btn-crate-download"
             href="${dlMeta.href}"
             ${dlTargetAttrs}
-            title="Download selected clip (.mp4) for event promos"
+            title="Download selected media (${dlMeta.ext}) for event promos"
           >
-            ↓ download clip (${activeClip.catalogNo})
+            ↓ download (${activeClip.catalogNo})
           </a>
         </div>
 
@@ -1207,7 +1499,7 @@ function buildClipsHtml() {
               class="crate-idx-pill ${idx === state.clipIndex ? 'active' : ''}"
               data-jump-idx="${idx}"
               type="button"
-              title="${v.blendSub}"
+              title="${v.gigLabel || v.blendSub}"
             >
               ${String(idx + 1).padStart(2, '0')}
             </button>
@@ -1217,48 +1509,16 @@ function buildClipsHtml() {
         </div>
       </div>
 
-      <!-- 2. Below the Crate / Video: What This Clip Means to Me (Filler Text for Now) -->
+      <!-- 2. Below the Crate / Video: What This Gig Means to Me -->
       <div class="crate-meaning-below">
+        <div id="meaning-subclip-mount">${subClipBarHtml}</div>
         <div class="meaning-below-header">
-          <span id="meaning-kicker-left">what this clip means to me // ${activeClip.catalogNo}</span>
-          <span id="meaning-kicker-right">${activeClip.blendSub} (${activeClip.bpm} BPM)</span>
+          <span id="meaning-kicker-left">${activeClip.gigLabel || 'what this clip means to me'} // ${activeClip.catalogNo}</span>
+          <span id="meaning-kicker-right">${activeClip.venue} • ${activeClip.date} (${activeClip.bpm} BPM)</span>
         </div>
 
         <h3 class="meaning-below-title" id="meaning-below-title">“${activeClip.meaningTitle}”</h3>
         <p class="meaning-below-body" id="meaning-below-body">${getFillerMeaningText(activeClip)}</p>
-
-        <div class="thin-progress-track" id="clip-progress-track" title="Click to seek or spin the left turntable to scratch">
-          <div class="thin-progress-fill" id="clip-progress-fill"></div>
-        </div>
-
-        <div class="meaning-transport-row">
-          <span id="clip-time-readout">
-            ${
-              state.isVinylLoaded
-                ? '00:00 / 00:00 — spin left turntable to scratch fwd / back'
-                : 'scroll crate up/down to browse — click front vinyl to pull up big video'
-            }
-          </span>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-            <button class="text-link-btn" id="btn-clip-rew" type="button">‹‹ scratch back</button>
-            <button class="text-link-btn active" id="btn-clip-play" type="button">
-              ${state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play'}
-            </button>
-            <button class="text-link-btn" id="btn-clip-fwd" type="button">scratch fwd ››</button>
-            <button class="text-link-btn" id="btn-clip-mute" type="button">
-              ${state.isMuted ? 'unmute' : 'mute'}
-            </button>
-            <a
-              class="text-link-btn"
-              id="btn-clip-download"
-              href="${dlMeta.href}"
-              ${dlTargetAttrs}
-              title="Download this video clip (.mp4)"
-            >
-              ↓ download .mp4
-            </a>
-          </div>
-        </div>
       </div>
     </div>
   `;
@@ -1323,6 +1583,10 @@ function updateCrateInPlace() {
   if (counterEl) {
     counterEl.textContent = `vinyl ${String(state.clipIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
   }
+  const sideGigEl = document.getElementById('crate-side-gig-label');
+  if (sideGigEl) {
+    sideGigEl.textContent = activeClip.gigLabel || activeClip.gigGroup || '';
+  }
   const sideNameEl = document.getElementById('crate-side-clip-name');
   if (sideNameEl) {
     sideNameEl.textContent = activeClip.blendSub;
@@ -1333,14 +1597,27 @@ function updateCrateInPlace() {
     pill.classList.toggle('active', idx === state.clipIndex);
   });
 
+  const isActivePhoto = activeClip.mediaType === 'photo';
   const loadBtn = document.getElementById('btn-crate-load');
   if (loadBtn) {
-    loadBtn.textContent = state.isVinylLoaded ? '▾ put vinyl back in crate' : 'pull up vinyl & play video ▲';
+    loadBtn.textContent = state.isVinylLoaded
+      ? '▾ put vinyl back in crate'
+      : isActivePhoto
+        ? 'pull up vinyl & view gig photo ▲'
+        : 'pull up vinyl & play video ▲';
   }
 
   const playBtn = document.getElementById('btn-clip-play');
   if (playBtn) {
-    playBtn.textContent = state.isVinylLoaded ? (state.isPlaying ? 'pause' : 'play') : 'pull up & play';
+    playBtn.textContent = state.isVinylLoaded
+      ? isActivePhoto
+        ? 'put back'
+        : state.isPlaying
+          ? 'pause'
+          : 'play'
+      : isActivePhoto
+        ? 'pull up photo'
+        : 'pull up & play';
   }
 
   const dlMeta = getClipDownloadMeta(activeClip);
@@ -1360,8 +1637,20 @@ function updateCrateInPlace() {
     }
   });
   if (crateDlBtn) {
-    crateDlBtn.textContent = `↓ download clip (${activeClip.catalogNo})`;
+    crateDlBtn.textContent = `↓ download (${activeClip.catalogNo})`;
   }
+  if (stageDlBtn) {
+    stageDlBtn.textContent = `↓ download (${dlMeta.ext})`;
+  }
+  if (transportDlBtn) {
+    transportDlBtn.textContent = `↓ download ${dlMeta.ext}`;
+  }
+
+  const subClipBarHtml = renderSubClipSwitcherHtml(activeClip);
+  const pulledSubMount = document.getElementById('pulled-subclip-mount');
+  const meaningSubMount = document.getElementById('meaning-subclip-mount');
+  if (pulledSubMount) pulledSubMount.innerHTML = subClipBarHtml;
+  if (meaningSubMount) meaningSubMount.innerHTML = subClipBarHtml;
 
   const kLeft = document.getElementById('meaning-kicker-left');
   const kRight = document.getElementById('meaning-kicker-right');
@@ -1370,15 +1659,22 @@ function updateCrateInPlace() {
   const timeEl = document.getElementById('clip-time-readout');
   const fillEl = document.getElementById('clip-progress-fill');
 
-  if (kLeft) kLeft.textContent = `what this clip means to me // ${activeClip.catalogNo}`;
-  if (kRight) kRight.textContent = `${activeClip.blendSub} (${activeClip.bpm} BPM)`;
+  if (kLeft) kLeft.textContent = `${activeClip.gigLabel || 'what this clip means to me'} // ${activeClip.catalogNo}`;
+  if (kRight) kRight.textContent = `${activeClip.venue} • ${activeClip.date} (${activeClip.bpm} BPM)`;
   if (titleEl) titleEl.textContent = `“${activeClip.meaningTitle}”`;
   if (bodyEl) bodyEl.textContent = getFillerMeaningText(activeClip);
   if (!state.isVinylLoaded) {
-    if (timeEl) timeEl.textContent = 'scroll crate up/down to browse — click front vinyl to pull up big video';
+    if (timeEl) {
+      timeEl.textContent = isActivePhoto
+        ? 'photo-archive vinyl (no video available for this gig) — click front vinyl to pull up full gig photo'
+        : 'scroll crate up/down to browse — click front vinyl to pull up big video';
+    }
     if (fillEl) fillEl.style.width = '0%';
   } else if (timeEl) {
-    if (state.cuePhase === 'placing') {
+    if (isActivePhoto) {
+      timeEl.textContent = `${activeClip.venue} (${activeClip.date}) — gig photo & poster archive`;
+      if (fillEl) fillEl.style.width = '100%';
+    } else if (state.cuePhase === 'placing') {
       timeEl.textContent = 'fading overmono — settling 12" vinyl onto slipmat...';
     } else if (state.cuePhase === 'cueing') {
       timeEl.textContent = 'swinging tonearm over outer lead-in groove...';
@@ -1388,6 +1684,105 @@ function updateCrateInPlace() {
       timeEl.textContent = 'engaging direct-drive motor — catching 33⅓ rpm quartz lock...';
     }
   }
+  updateSeekAndCueVisuals();
+}
+
+function updateSeekAndCueVisuals() {
+  const activeClip = state.vinyls[state.clipIndex];
+  if (!activeClip) return;
+
+  const v = getActiveVideoEl();
+  const dur = v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+  const cur = v && Number.isFinite(v.currentTime) ? v.currentTime : 0;
+
+  const fillEl = document.getElementById('clip-progress-fill');
+  const thumbEl = document.getElementById('clip-progress-thumb');
+  const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+  if (fillEl) fillEl.style.width = `${pct.toFixed(2)}%`;
+  if (thumbEl) thumbEl.style.left = `${pct.toFixed(2)}%`;
+
+  const entry = getCueEntry(activeClip);
+  const markerA = document.getElementById('clip-cue-marker-a');
+  const markerB = document.getElementById('clip-cue-marker-b');
+  const rangeEl = document.getElementById('clip-cue-range');
+  const readoutEl = document.getElementById('cue-status-readout');
+  const keepBtn = document.getElementById('btn-toggle-keep-clip');
+  const setABtn = document.getElementById('btn-set-cue-a');
+  const setBBtn = document.getElementById('btn-set-cue-b');
+
+  const hasA = Number.isFinite(entry.cueIn);
+  const hasB = Number.isFinite(entry.cueOut);
+
+  if (markerA) {
+    if (hasA && dur > 0) {
+      markerA.hidden = false;
+      const pctA = Math.max(0, Math.min(100, (entry.cueIn / dur) * 100));
+      markerA.style.left = `${pctA.toFixed(2)}%`;
+    } else {
+      markerA.hidden = true;
+    }
+  }
+
+  if (markerB) {
+    if (hasB && dur > 0) {
+      markerB.hidden = false;
+      const pctB = Math.max(0, Math.min(100, (entry.cueOut / dur) * 100));
+      markerB.style.left = `${pctB.toFixed(2)}%`;
+    } else {
+      markerB.hidden = true;
+    }
+  }
+
+  if (rangeEl) {
+    if ((hasA || hasB) && dur > 0) {
+      const startSec = hasA ? entry.cueIn : 0;
+      const endSec = hasB ? entry.cueOut : dur;
+      const leftPct = Math.max(0, Math.min(100, (startSec / dur) * 100));
+      const rightPct = Math.max(leftPct, Math.min(100, (endSec / dur) * 100));
+      rangeEl.hidden = false;
+      rangeEl.style.left = `${leftPct.toFixed(2)}%`;
+      rangeEl.style.width = `${(rightPct - leftPct).toFixed(2)}%`;
+    } else {
+      rangeEl.hidden = true;
+    }
+  }
+
+  if (setABtn) {
+    setABtn.textContent = hasA ? `[A ${formatCueTime(entry.cueIn)}` : '[A set cue in';
+    setABtn.classList.toggle('active', hasA);
+  }
+  if (setBBtn) {
+    setBBtn.textContent = hasB ? `${formatCueTime(entry.cueOut)} B]` : 'set cue out B]';
+    setBBtn.classList.toggle('active', hasB);
+  }
+  if (keepBtn) {
+    keepBtn.textContent = entry.keep ? '★ keep clip: yes' : '✕ keep clip: skip';
+    keepBtn.classList.toggle('active', Boolean(entry.keep));
+  }
+
+  if (readoutEl) {
+    if (hasA || hasB) {
+      const aStr = hasA ? formatCueTime(entry.cueIn) : '00:00.0';
+      const bStr = hasB ? formatCueTime(entry.cueOut) : dur > 0 ? formatCueTime(dur) : 'end';
+      const spanSec =
+        hasA && hasB
+          ? Math.max(0, entry.cueOut - entry.cueIn).toFixed(1)
+          : hasA && dur > 0
+            ? Math.max(0, dur - entry.cueIn).toFixed(1)
+            : hasB
+              ? entry.cueOut.toFixed(1)
+              : '--';
+      readoutEl.textContent = `cue A: ${aStr} → cue B: ${bStr} (${spanSec}s) • saved ✓`;
+    } else {
+      readoutEl.textContent = 'scroll or drag seekbar • press [A / B] (or keys I / O) to mark crop';
+    }
+  }
+
+  const subClipBarHtml = renderSubClipSwitcherHtml(activeClip);
+  const pulledSubMount = document.getElementById('pulled-subclip-mount');
+  const meaningSubMount = document.getElementById('meaning-subclip-mount');
+  if (pulledSubMount) pulledSubMount.innerHTML = subClipBarHtml;
+  if (meaningSubMount) meaningSubMount.innerHTML = subClipBarHtml;
 }
 
 function bindClipsEvents(scope) {
@@ -1398,16 +1793,37 @@ function bindClipsEvents(scope) {
   const pulledVideo = scope.querySelector('#active-pulled-video');
 
   if (pulledVideo) {
+    pulledVideo.addEventListener('loadedmetadata', () => {
+      updateSeekAndCueVisuals();
+    });
     pulledVideo.addEventListener('timeupdate', () => {
       if (!state.isVinylLoaded) return;
-      if (fill && Number.isFinite(pulledVideo.duration) && pulledVideo.duration > 0) {
-        fill.style.width = `${((pulledVideo.currentTime / pulledVideo.duration) * 100).toFixed(1)}%`;
+      const activeClip = state.vinyls[state.clipIndex];
+      const entry = getCueEntry(activeClip);
+      if (state.isPreviewingCueRange && Number.isFinite(entry.cueOut) && pulledVideo.currentTime >= entry.cueOut) {
+        pulledVideo.pause();
+        pulledVideo.currentTime = entry.cueOut;
+        state.isPlaying = false;
+        state.cuePhase = 'paused';
+        state.isPreviewingCueRange = false;
+        updateCrateInPlace();
+        syncTurntableMode();
       }
+      updateSeekAndCueVisuals();
       if (timeEl && Number.isFinite(pulledVideo.duration)) {
-        timeEl.textContent = `${formatTime(pulledVideo.currentTime)} / ${formatTime(pulledVideo.duration)} — spin left turntable to scratch`;
+        timeEl.textContent = `${formatCueTime(pulledVideo.currentTime)} / ${formatCueTime(pulledVideo.duration)} — scroll/drag seekbar or press I / O to set cues`;
       }
     });
   }
+
+  scope.addEventListener('click', (e) => {
+    const subBtn = e.target.closest('[data-subclip-idx]');
+    if (!subBtn) return;
+    const subIdx = parseInt(subBtn.dataset.subclipIdx, 10);
+    if (Number.isFinite(subIdx)) {
+      selectSubClipOnActiveVinyl(subIdx);
+    }
+  });
 
   scope.querySelector('#btn-put-back-crate')?.addEventListener('click', () => {
     unloadClipFromTurntable();
@@ -1523,14 +1939,145 @@ function bindClipsEvents(scope) {
 
   const track = scope.querySelector('#clip-progress-track');
   if (track) {
-    track.addEventListener('pointerdown', (e) => {
+    let seekDragMode = null; // 'playhead' | 'cueA' | 'cueB'
+
+    const seekToClientX = (clientX, mode) => {
       const v = getActiveVideoEl();
       if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
       const rect = track.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      v.currentTime = ratio * v.duration;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const targetTime = Math.round(ratio * v.duration * 100) / 100;
+      v.currentTime = targetTime;
+      const activeClip = state.vinyls[state.clipIndex];
+      if (mode === 'cueA' && activeClip) {
+        saveCueEntry(activeClip, { cueIn: targetTime });
+      } else if (mode === 'cueB' && activeClip) {
+        saveCueEntry(activeClip, { cueOut: targetTime });
+      } else {
+        updateSeekAndCueVisuals();
+      }
+      if (timeEl) {
+        timeEl.textContent = `${formatCueTime(v.currentTime)} / ${formatCueTime(v.duration)} — scroll/drag seekbar or press I / O to set cues`;
+      }
+    };
+
+    track.addEventListener('pointerdown', async (e) => {
+      e.preventDefault();
+      if (!state.isVinylLoaded) {
+        await loadSelectedClipOntoTurntable();
+      }
+      if (e.target.closest('#clip-cue-marker-a')) {
+        seekDragMode = 'cueA';
+      } else if (e.target.closest('#clip-cue-marker-b')) {
+        seekDragMode = 'cueB';
+      } else {
+        seekDragMode = 'playhead';
+      }
+      if (track.setPointerCapture && e.pointerId !== undefined) {
+        try {
+          track.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+      seekToClientX(e.clientX, seekDragMode);
     });
+
+    track.addEventListener('pointermove', (e) => {
+      if (!seekDragMode) return;
+      seekToClientX(e.clientX, seekDragMode);
+    });
+
+    const endSeekDrag = (e) => {
+      if (!seekDragMode) return;
+      seekDragMode = null;
+      if (track.releasePointerCapture && e?.pointerId !== undefined) {
+        try {
+          track.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+    };
+    track.addEventListener('pointerup', endSeekDrag);
+    track.addEventListener('pointercancel', endSeekDrag);
+
+    // Scrollable Seekbar: Mouse wheel or two-finger scroll scrubs playhead with 0.1s / 0.4s precision!
+    track.addEventListener(
+      'wheel',
+      async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!state.isVinylLoaded) {
+          await loadSelectedClipOntoTurntable();
+        }
+        const v = getActiveVideoEl();
+        if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+        const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        const dir = rawDelta > 0 ? 1 : -1;
+        const stepSec = e.shiftKey ? 0.1 : 0.4;
+        const nextTime = Math.max(0, Math.min(v.duration, Math.round((v.currentTime + dir * stepSec) * 100) / 100));
+        v.currentTime = nextTime;
+        soundEngine.playWheelTick(0.8);
+        updateSeekAndCueVisuals();
+        if (timeEl) {
+          timeEl.textContent = `${formatCueTime(v.currentTime)} / ${formatCueTime(v.duration)} — scroll/drag seekbar or press I / O to set cues`;
+        }
+      },
+      { passive: false }
+    );
   }
+
+  scope.querySelector('#btn-set-cue-a')?.addEventListener('click', async () => {
+    if (!state.isVinylLoaded) await loadSelectedClipOntoTurntable();
+    const v = getActiveVideoEl();
+    const activeClip = state.vinyls[state.clipIndex];
+    if (!v || !activeClip) return;
+    soundEngine.playCuePadClick(920);
+    saveCueEntry(activeClip, { cueIn: Math.round(v.currentTime * 100) / 100 });
+  });
+
+  scope.querySelector('#btn-set-cue-b')?.addEventListener('click', async () => {
+    if (!state.isVinylLoaded) await loadSelectedClipOntoTurntable();
+    const v = getActiveVideoEl();
+    const activeClip = state.vinyls[state.clipIndex];
+    if (!v || !activeClip) return;
+    soundEngine.playCuePadClick(760);
+    saveCueEntry(activeClip, { cueOut: Math.round(v.currentTime * 100) / 100 });
+  });
+
+  scope.querySelector('#btn-preview-cue-ab')?.addEventListener('click', async () => {
+    if (!state.isVinylLoaded) await loadSelectedClipOntoTurntable();
+    const v = getActiveVideoEl();
+    const activeClip = state.vinyls[state.clipIndex];
+    if (!v || !activeClip) return;
+    const entry = getCueEntry(activeClip);
+    soundEngine.playCuePadClick(840);
+    state.isPreviewingCueRange = true;
+    v.currentTime = Number.isFinite(entry.cueIn) ? entry.cueIn : 0;
+    v.playbackRate = 1.0;
+    v.volume = 1.0;
+    state.isPlaying = true;
+    state.cuePhase = 'playing';
+    v.play().catch(() => {});
+    updateCrateInPlace();
+    syncTurntableMode();
+  });
+
+  scope.querySelector('#btn-toggle-keep-clip')?.addEventListener('click', () => {
+    const activeClip = state.vinyls[state.clipIndex];
+    if (!activeClip) return;
+    const entry = getCueEntry(activeClip);
+    soundEngine.playCuePadClick(800);
+    saveCueEntry(activeClip, { keep: !entry.keep });
+  });
+
+  scope.querySelector('#btn-clear-cues')?.addEventListener('click', () => {
+    const activeClip = state.vinyls[state.clipIndex];
+    if (!activeClip) return;
+    soundEngine.playCuePadClick(640);
+    saveCueEntry(activeClip, { cueIn: null, cueOut: null });
+  });
 }
 
 /* ==========================================================================
@@ -1547,17 +2094,26 @@ function buildAboutHtml() {
     return p.hasLocalPhoto ? p.localUrl : p.driveThumbUrl;
   };
 
-  // Chosen 4 visuals (horizontal 1600x1067 landscape photos first + Nash Boiler Room video)
-  const photoObj1 = getPhotoObj(0);
-  const photoObj2 = getPhotoObj(4);
-  const photoObj4 = getPhotoObj(8);
-  const photo1 = getPhotoUrl(0); // 1600x1067 horizontal — BLRMassive 052
-  const photo2 = getPhotoUrl(4); // 1600x1067 horizontal — MassiveWeekender '26 Day 3 _ 21
-  const photo4 = getPhotoUrl(8); // 1600x1067 horizontal — Captured-1-1762093730605
-  // Besharam (marigold backdrop), matched by Drive ID so renames and re-syncs can't swap it
-  const photoIdx5 = state.photos.findIndex((p) => p.id === '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW');
-  const photoObj5 = photoIdx5 >= 0 ? getPhotoObj(photoIdx5) : null;
-  const photo5 = photoObj5 ? getPhotoUrl(photoIdx5) : '';
+  const findPhotoById = (fid, fallbackIdx) => {
+    if (!state.photos.length) return null;
+    return state.photos.find((p) => p.id === fid) || getPhotoObj(fallbackIdx);
+  };
+  const photoUrlForObj = (p) => {
+    if (!p) return '';
+    return p.hasLocalPhoto ? p.localUrl : p.driveThumbUrl;
+  };
+
+  // Chosen 4 editorial visuals pinned by Drive ID so adding/renaming files in Drive never shifts them
+  const edIds = ARTIST_PROFILE.aboutMedia.editorialPhotoIds || {};
+  const photoObj1 = findPhotoById(edIds.row1 || '1rvtFdTKWEzAl22lJB7_FV8vnHHXi1NzF', 0);
+  const photoObj2 = findPhotoById(edIds.row2 || '1Qpv_nhoWCl8OqcK5mGEQe4qbqY6pxuV7', 4);
+  const photoObj4 = findPhotoById(edIds.row4 || '1chGqu8RSe3XT3Z2i0HUcxOiVn-TY6j2L', 8);
+  const photoObj5 = findPhotoById(edIds.row5 || '1trV3dvfW0NwMeyC92-TlsVOK7hb-5-zW', 12);
+  const photoIdx5 = photoObj5 ? state.photos.indexOf(photoObj5) : 12;
+  const photo1 = photoUrlForObj(photoObj1);
+  const photo2 = photoUrlForObj(photoObj2);
+  const photo4 = photoUrlForObj(photoObj4);
+  const photo5 = photoUrlForObj(photoObj5);
   const nashMedia = ARTIST_PROFILE.aboutMedia.nashBoilerRoom;
 
   // All press photos for the rapid opening riffle deck (up to 10 distinct photos)
@@ -1735,10 +2291,11 @@ function buildAboutHtml() {
           class="text-link-btn"
           href="./public/media/easymanie-press-photos.zip"
           download="easymanie-press-photos.zip"
-          title="Download all 13 high-res press photos as a single ZIP"
+          title="Download all ${state.photos.length} high-res press photos & gig posters as a single ZIP"
         >
           ↓ all photos (.zip)
         </a>
+        <a class="text-link-btn" href="${ARTIST_PROFILE.socials.pressKitPdf || ARTIST_PROFILE.socials.drivePressKit}" target="_blank" rel="noopener">press kit (.pdf) ↗</a>
         <a class="text-link-btn" href="${ARTIST_PROFILE.socials.blog}" target="_blank" rel="noopener">hot chips ↗</a>
         <a class="text-link-btn" href="${ARTIST_PROFILE.socials.instagram}" target="_blank" rel="noopener">instagram ↗</a>
         <a class="text-link-btn" href="${ARTIST_PROFILE.socials.youtube}" target="_blank" rel="noopener">youtube ↗</a>
@@ -1924,6 +2481,9 @@ function bindAboutEvents(scope) {
 function buildSetsHtml() {
   const activeSet = state.sets[state.setIndex] || state.sets[0];
   if (!activeSet) return `<div class="section-body">No sets available.</div>`;
+  const allSetClips = activeSet.allClips || (activeSet.clip ? [activeSet.clip] : []);
+  const subIdx = Math.min(state.setSubClipIndex || 0, Math.max(0, allSetClips.length - 1));
+  const currentClip = allSetClips[subIdx] || activeSet.clip;
 
   return `
     <div class="sets-layout">
@@ -1942,10 +2502,38 @@ function buildSetsHtml() {
       <div class="set-content-grid">
         <div class="set-main-col">
           ${
-            activeSet.clip
+            allSetClips.length > 1
+              ? `
+            <div class="gig-subclip-switcher">
+              <span class="subclip-switcher-label">clips from this gig (${allSetClips.length}):</span>
+              <div class="subclip-pills-row">
+                ${allSetClips
+                  .map(
+                    (sc, cIdx) => `
+                  <button
+                    class="crate-idx-pill subclip-pill ${cIdx === subIdx ? 'active' : ''}"
+                    data-set-subclip-idx="${cIdx}"
+                    type="button"
+                  >
+                    ${getShortClipTabLabel(sc, cIdx)}
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+              : ''
+          }
+          ${
+            currentClip
               ? `
             <div class="set-video-box">
-              <video src="${activeSet.clip.localUrl}" controls playsinline preload="metadata"></video>
+              ${
+                currentClip.mediaType === 'photo'
+                  ? `<img src="${currentClip.localUrl}" alt="${activeSet.title}" style="width:100%;max-height:420px;object-fit:contain;display:block;background:#050505" />`
+                  : `<video src="${getClipPlaybackUrl(currentClip)}" poster="${getClipPosterUrl(currentClip)}" controls playsinline preload="metadata"></video>`
+              }
             </div>
           `
               : ''
@@ -1954,7 +2542,7 @@ function buildSetsHtml() {
             ${activeSet.venue} • ${activeSet.date}
           </div>
           <h3 class="set-story-title">why I loved this gig</h3>
-          <p class="set-story-text">${activeSet.story}</p>
+          <p class="set-story-text">${currentClip?.story || activeSet.story}</p>
         </div>
 
         <div class="set-tracklist-col">
@@ -1993,7 +2581,17 @@ function bindSetsEvents(scope) {
   scope.querySelectorAll('[data-set-idx]').forEach((tab) => {
     tab.addEventListener('click', () => {
       state.setIndex = parseInt(tab.dataset.setIdx, 10);
+      state.setSubClipIndex = 0;
       soundEngine.playWheelTick(1.2);
+      scope.innerHTML = buildSetsHtml();
+      bindSetsEvents(scope);
+    });
+  });
+
+  scope.querySelectorAll('[data-set-subclip-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.setSubClipIndex = parseInt(btn.dataset.setSubclipIdx, 10);
+      soundEngine.playCuePadClick(860);
       scope.innerHTML = buildSetsHtml();
       bindSetsEvents(scope);
     });
@@ -2381,6 +2979,22 @@ window.addEventListener('keydown', (e) => {
     } else if (e.key === ' ' && state.activeSection === 'clips' && state.isVinylLoaded) {
       e.preventDefault();
       handlePlayPause();
+    } else if ((e.key === 'i' || e.key === 'I') && state.activeSection === 'clips' && state.isVinylLoaded) {
+      e.preventDefault();
+      const v = getActiveVideoEl();
+      const activeClip = state.vinyls[state.clipIndex];
+      if (v && activeClip) {
+        soundEngine.playCuePadClick(920);
+        saveCueEntry(activeClip, { cueIn: Math.round(v.currentTime * 100) / 100 });
+      }
+    } else if ((e.key === 'o' || e.key === 'O') && state.activeSection === 'clips' && state.isVinylLoaded) {
+      e.preventDefault();
+      const v = getActiveVideoEl();
+      const activeClip = state.vinyls[state.clipIndex];
+      if (v && activeClip) {
+        soundEngine.playCuePadClick(760);
+        saveCueEntry(activeClip, { cueOut: Math.round(v.currentTime * 100) / 100 });
+      }
     }
   }
 });
